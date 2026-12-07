@@ -4389,6 +4389,54 @@ const _rs=rfSection;rfSection=function(u){let h=_rs(u);
  if(old.accNumber&&n.accNumber&&old.accNumber!==n.accNumber){const l=LS.get('pfb_payoutlog',[]);l.unshift({id:uid(),user:u.username,name:u.name||'',old:old.accNumber,new:n.accNumber,oldName:old.accName||'',newName:n.accName||'',ts:nowStr(),at:Date.now()});LS.set('pfb_payoutlog',l.slice(0,300));}}catch(e){}return _su(u);};})();
 
 
+/* =====================================================================
+   PHASE 23 — دو تبدیلیاں
+   1) پہلی Collect: ایڈمن اپروو کرتے ہی فوراً تیار۔ 24 گھنٹے کا ٹائمر پہلی Collect کے بعد شروع
+      (یونٹس / کریڈٹس / فکس پرائس کریڈٹس — سب پر)
+   2) My Farm کارڈ: چھوٹا، ہوم کارڈ کے ڈھانچے میں (بڑے آئیکون کے ساتھ)
+   ===================================================================== */
+(function(){
+/* ---- (1) پہلی Collect فوراً ---- */
+const z23Fresh=o=>!!o&&o.status==='active'&&!((+o.collected||0)>0)&&!((+o.fxc||0)>0)&&!o.fxu;
+function z23Norm(un){
+  try{
+    const me=currentUser();const name=un||(me&&me.username);if(!name)return;
+    const all=LS.get('pfb_orders',[]);let ch=false;
+    all.forEach(o=>{if(o.user===name&&z23Fresh(o)&&o.lastCollect!==0){o.lastCollect=0;ch=true;}});
+    if(ch)LS.set('pfb_orders',all);
+  }catch(e){}
+}
+const __ao23=addOrder;
+addOrder=function(user,planId){__ao23(user,planId);z23Norm(user);};
+const __mf23=pMyFarming;
+pMyFarming=function(){z23Norm();__mf23();};
+z23Norm();
+
+/* ---- (2) My Farm: چھوٹا کارڈ، ہوم ڈیش بورڈ کارڈ کے ڈھانچے میں ---- */
+const st=document.createElement('style');st.id='z23css';st.textContent=`
+.unit-card.zfm{display:grid!important;grid-template-columns:1fr 1fr;gap:7px;padding:12px!important;border:3px solid #fff!important;border-radius:26px!important;background:linear-gradient(135deg,#79cf17,#f3da10)!important;box-shadow:0 8px 22px rgba(80,140,10,.35)!important;color:#0b3d14;margin-bottom:12px!important}
+.unit-card.zfm>*{grid-column:1/-1;margin:0!important;min-width:0}
+.unit-card.zfm .uhead{flex-direction:row!important;align-items:center!important;gap:10px!important}
+.unit-card.zfm .uhead b{font-size:16px;color:#0b3d14}
+.unit-card.zfm .uhead small{font-size:11px;color:#0b3d14;opacity:.8}
+.unit-card.zfm .uemoji{width:66px!important;height:66px!important;min-width:66px;flex:none;border-radius:18px!important;background:rgba(255,255,255,.65)!important;font-size:42px!important;line-height:1;display:flex!important;align-items:center;justify-content:center;overflow:hidden!important}
+.unit-card.zfm .uemoji img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:18px!important}
+.unit-card.zfm .unit-stat{gap:6px!important}
+.unit-card.zfm .unit-stat div{background:linear-gradient(180deg,#fff,#f7fcea)!important;border:1.5px solid #d6e69a;border-radius:14px!important;padding:4px 2px!important;font-size:10.5px!important;color:#5f7a45;font-weight:700}
+.unit-card.zfm .unit-stat div b{font-size:13px!important;color:#0f5a1f}
+.unit-card.zfm>.zub{grid-column:1!important;padding:6px 10px!important;border-radius:12px!important;font-size:12.5px!important;background:rgba(255,255,255,.78)!important;align-items:center}
+.unit-card.zfm>.zper{grid-column:2!important;justify-self:stretch;display:flex!important;align-items:center;justify-content:center;width:auto!important;padding:6px 8px!important;border-radius:12px!important;font-size:12px!important;background:rgba(255,255,255,.78)!important;border:0!important;margin:0!important}
+.unit-card.zfm .zcr{padding:6px 10px!important;border-radius:12px!important;background:rgba(255,255,255,.78)!important;border:0!important}
+.unit-card.zfm .zcr-h{font-size:12px}
+.unit-card.zfm .zcr-b{height:7px!important;margin:4px 0!important}
+.unit-card.zfm .zcr small{font-size:10px!important;line-height:1.35!important}
+.unit-card.zfm .timer-bar{height:5px!important;background:rgba(255,255,255,.6)!important}
+.unit-card.zfm>button{grid-column:auto!important;width:auto!important;min-height:42px;padding:6px 6px!important;font-size:11.5px!important;line-height:1.25!important;border-radius:16px!important;font-weight:900}
+.unit-card.zfm>.btn-outline{background:linear-gradient(90deg,#fff,#f4ffd0)!important;border:2px solid #b4d84a!important;color:#0f5a1f!important}
+`;document.head.appendChild(st);
+})();
+
+
 render();
 
 </script>
