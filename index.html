@@ -4437,6 +4437,251 @@ const st=document.createElement('style');st.id='z23css';st.textContent=`
 })();
 
 
+/* =====================================================================
+   PHASE 24 — کیٹگری ← پلان ← پروڈکٹ (مشترکہ انجن، دونوں فائلوں میں)
+   • پروڈکٹ کے نئے فیلڈز: kind(unit/credit)، exp(ایکسپائری دن)، iv(گھنٹے)، cdays(کریڈٹ کے دن)،
+     fixSell، nameSd، qty/qtyUnit، pct، per، expMode/expDate
+   • ہر خریداری (order) کی اپنی ایکسپائری: خریدنے کے وقت + exp دن۔ ختم ہونے پر status='expired'
+   • ڈیٹا پہلے کی طرح pfb_custom_cats میں رہتا ہے (SQL کے نئے ٹیبل کی ضرورت نہیں)
+   ===================================================================== */
+(function(){
+const DAY=86400000;
+const nz=(x,d)=>{x=+x;return isFinite(x)?x:(d||0)};
+window.P24={DAY};
+
+/* ---- ٹیکسٹ/نام ---- */
+P24.name3=o=>[o.en,o.ur,o.sd].filter(Boolean);
+P24.kindOf=v=>(v&&v.kind==='credit')?'credit':'unit';
+/* کریڈٹ پروڈکٹ: کل کریڈٹس = دن × 24 ÷ گھنٹے */
+P24.credits=v=>{const iv=Math.max(1,nz(v.iv,24)),cd=Math.max(1,nz(v.cdays,0)||nz(v.exp,0)||1);return Math.max(1,Math.round(cd*24/iv));};
+P24.qtyLabel=v=>{if(!(+v.qty>0))return '';return v.qtyUnit==='litre'?(+v.qty+' L'):v.qtyUnit==='kg'?(+v.qty+' kg'):(+v.qty+(+v.qty>1?' Units':' Unit'));};
+
+/* ---- کیٹلاگ ← PLANS ---- */
+function build(){
+  if(typeof PLANS==='undefined')return;
+  const cats=LS.get('pfb_custom_cats',null);
+  if(!Array.isArray(cats))return;
+  const ov=LS.get('pfb_catov',{})||{};
+  for(let i=PLANS.length-1;i>=0;i--) if(PLANS[i].x) PLANS.splice(i,1);
+  cats.forEach(c=>{(c.items||[]).forEach(it=>{(it.variants||[]).forEach(v=>{
+    const id=`c${it.id}_${v.key}`,credit=P24.kindOf(v)==='credit',legacy=!v.kind&&ov[it.id]&&ov[it.id].p&&ov[it.id].p[v.key];
+    let price=nz(v.price,1000),daily=nz(v.daily,55),exp=nz(v.exp,0)||nz(v.dur,120),iv=nz(v.iv,24)||24;
+    if(legacy){const o=ov[it.id].p[v.key];price=nz(o.price,price)||price;daily=nz(o.daily,daily)||daily;exp=nz(o.dur,exp)||exp;iv=nz(o.iv,iv)||iv;}
+    const pl={id,x:1,cat:'x',name:`${it.en} — ${v.nameEn||''}${v.nameUr?' / '+v.nameUr:''}`,emoji:c.e||'🌱',price,daily,dur:exp,iv,
+      desc:v.note||it.ur||'',exp,kind:credit?'credit':'unit',pct:nz(v.pct,0),per:nz(v.per,1)||1,qty:nz(v.qty,0),qtyUnit:v.qtyUnit||'unit',
+      expMode:v.expMode==='date'?'date':'auto',expDate:v.expDate||'',catId:c.id,itemId:it.id,vKey:v.key};
+    if(credit){pl.fix=true;pl.dur=P24.credits(v);pl.fixPrice=nz(v.fixSell,0)||price;pl.daily=0;pl.cdays=nz(v.cdays,0)||exp;}
+    PLANS.push(pl);
+  });});});
+}
+window.syncPlansFromCats=function(){try{build();}catch(e){console.warn('p24 build',e);}};
+window.__syncCats=window.syncPlansFromCats;
+if(Array.isArray(LS.get('pfb_custom_cats',null)))window.syncPlansFromCats();
+
+/* ---- ہر خریداری کی اپنی ایکسپائری ---- */
+P24.expAt=p=>{
+  if(p&&p.expMode==='date'&&p.expDate){const t=new Date(p.expDate+'T23:59:59').getTime();if(isFinite(t)&&t>Date.now())return t;}
+  return Date.now()+Math.max(1,nz(p&&p.exp,0))*DAY;
+};
+const __ao24=addOrder;
+addOrder=function(user,planId){
+  const before=new Set(LS.get('pfb_orders',[]).map(o=>o.id));
+  __ao24(user,planId);
+  try{
+    const p=PLANS.find(x=>x.id===planId);
+    if(!p||!p.x||!(nz(p.exp,0)>0))return;
+    const all=LS.get('pfb_orders',[]);let ch=false;
+    all.forEach(o=>{if(!before.has(o.id)&&o.user===user&&o.planId===planId&&!o.exp){o.exp=P24.expAt(p);o.expDays=p.exp;o.startedAt=Date.now();ch=true;}});
+    if(ch)LS.set('pfb_orders',all);
+  }catch(e){console.warn('p24 exp',e);}
+};
+P24.sweep=function(){
+  try{
+    const all=LS.get('pfb_orders',[]);if(!Array.isArray(all))return false;
+    const now=Date.now();let ch=false;
+    all.forEach(o=>{if(o&&o.status==='active'&&+o.exp>0&&o.exp<=now){o.status='expired';o.expiredAt=now;ch=true;}});
+    if(ch)LS.set('pfb_orders',all);
+    return ch;
+  }catch(e){return false;}
+};
+/* سرور سائیڈ ایکسپائری (SQL فائل 4 چلانے کے بعد کام کرتی ہے؛ نہ چلی ہو تو خاموشی سے نظر انداز) */
+P24.serverSweep=function(){try{if(window.PFC&&PFC.on&&PFC.token&&PFC.token()&&PFC.rpc)PFC.rpc('pf_expire_orders',{p_token:PFC.token()}).catch(function(){});}catch(e){}};
+const __r24=render;
+render=function(){P24.sweep();__r24();};
+setInterval(function(){if(P24.sweep()){try{render();}catch(e){}}},60000);
+P24.sweep();P24.serverSweep();
+
+/* ---- مشترکہ CSS ---- */
+const st=document.createElement('style');st.id='p24css';st.textContent=`
+.p24-ct{flex:0 0 96px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;background:linear-gradient(180deg,#fff,#f4ffe0);border:1.5px solid #cfe58a;border-radius:20px;box-shadow:0 4px 12px rgba(80,140,10,.15);cursor:pointer;text-align:center}
+.p24-circ{width:62px;height:62px;border-radius:50%;background:#e6f4ea;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center;font-size:30px;overflow:hidden;flex:none}
+.p24-circ img{width:100%;height:100%;object-fit:cover}
+.p24-ct b{font-size:11.5px;line-height:1.25;color:#0b3d14}
+.p24-ct small{font-size:10px;color:#5d7a45;display:block}
+.p24-row{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid #d6e69a;border-radius:20px;padding:11px 14px;margin-bottom:10px;box-shadow:0 4px 14px rgba(80,140,10,.12);cursor:pointer}
+.p24-row .p24-circ{width:54px;height:54px;font-size:26px}
+.p24-row .mid{flex:1;min-width:0}.p24-row .mid b{display:block;font-size:15px;color:#0b3d14}.p24-row .mid small{display:block;font-size:12px;color:#5d7a45}
+.p24-row .chev{color:#9fb88a;font-size:24px}
+.p24-pg{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.p24-pcard{background:#fff;border:1.5px solid #d6e69a;border-radius:20px;overflow:hidden;box-shadow:0 4px 14px rgba(80,140,10,.12);cursor:pointer}
+.p24-pcard .im{height:104px;background:linear-gradient(135deg,#e6f4ea,#cfe9d6);display:flex;align-items:center;justify-content:center;font-size:42px}
+.p24-pcard .im img{width:100%;height:100%;object-fit:cover}
+.p24-pcard .nm{padding:9px 6px 11px;text-align:center;font-weight:800;font-size:13px;color:#0b3d14;line-height:1.3}
+.p24-pcard .nm small{display:block;font-weight:600;color:#5d7a45;font-size:11px}
+.p24-pcard .nm i{display:inline-block;margin-top:4px;font-style:normal;font-size:10px;color:#b07d00;font-weight:800}
+.p24-hero{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.p24-hero .p24-circ{width:78px;height:78px;font-size:38px}
+.p24-hero h2{font-size:18px;color:#0b3d14;margin:0}.p24-hero small{color:#5d7a45;font-size:12.5px;display:block}
+.p24-prod{background:linear-gradient(180deg,#fff,#fbfff1);border:2px solid #cfe58a;border-radius:24px;padding:12px;margin-bottom:14px;box-shadow:0 6px 18px rgba(80,140,10,.16)}
+.p24-prod .top{height:150px;border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#e6f4ea,#cfe9d6);display:flex;align-items:center;justify-content:center;font-size:64px;position:relative}
+.p24-prod .top img{width:100%;height:100%;object-fit:cover}
+.p24-prod .tag{position:absolute;left:8px;top:8px;background:#fff;border:1px solid #cfe58a;border-radius:14px;padding:3px 10px;font-size:11px;font-weight:800;color:#0f5a1f}
+.p24-prod .tag.cr{background:#fff7d6;border-color:#f3c623;color:#8a6500;left:auto;right:8px}
+.p24-prod h3{margin:10px 2px 2px;font-size:17px;color:#0b3d14}.p24-prod .sub{font-size:12px;color:#5d7a45;margin:0 2px 8px}
+.p24-st{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+.p24-st div{background:linear-gradient(180deg,#fff,#f6fbe6);border:1.5px solid #d6e69a;border-radius:14px;padding:8px 6px;text-align:center;font-size:11px;color:#5d7a45;font-weight:700}
+.p24-st div b{display:block;font-size:15px;color:#0f5a1f;margin-top:2px}
+.p24-note{font-size:12px;color:#5d7a45;white-space:pre-line;margin:6px 2px 10px;line-height:1.6}
+.p24-buy{width:100%;border:0;border-radius:16px;padding:13px;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(90deg,#3f9b0b,#e3c20b);box-shadow:0 5px 14px rgba(80,140,10,.3)}
+.p24-oc{background:linear-gradient(180deg,#fff,#fbfff1);border:1.5px solid #e0c34a;border-radius:24px;padding:12px;margin-bottom:14px;box-shadow:0 4px 14px rgba(200,160,0,.15)}
+.p24-oc .hd{display:flex;align-items:center;gap:12px}
+.p24-oc .hd .im{width:62px;height:62px;border-radius:16px;overflow:hidden;background:#e6f4ea;display:flex;align-items:center;justify-content:center;font-size:32px;flex:none}
+.p24-oc .hd .im img{width:100%;height:100%;object-fit:cover}
+.p24-oc .hd b{display:block;font-size:16px;color:#0b3d14}.p24-oc .hd small{color:#5d7a45;font-size:12px}
+.p24-oc .act{margin-left:auto;background:#d8f5a2;color:#2f6d00;border-radius:12px;padding:2px 10px;font-size:11px;font-weight:800;flex:none}
+.p24-oc .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.p24-oc .tri div{background:linear-gradient(180deg,#fff,#fbf3d8);border:1.5px solid #ecd37a;border-radius:14px;padding:6px 2px;text-align:center;font-size:11px;color:#5d7a45;font-weight:700}
+.p24-oc .tri b{display:block;font-size:19px;color:#0f5a1f}
+.p24-oc .pr{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:#0b3d14;margin-top:4px}
+.p24-oc .bar{height:9px;border-radius:6px;background:#efe9c7;overflow:hidden;margin:4px 0 8px}.p24-oc .bar i{display:block;height:100%;background:linear-gradient(90deg,#4cc417,#9be03a)}
+.p24-oc .nx{display:flex;align-items:center;gap:8px;border-top:1px solid #eee3b0;padding-top:8px}
+.p24-oc .nx div{flex:1;font-size:13px;font-weight:800;color:#0b3d14}.p24-oc .nx div small{display:block;font-size:10px;font-weight:600;color:#7b8a6c}
+.p24-oc .nx .tm{flex:none;background:#d8f5a2;border-radius:12px;padding:6px 10px;font-size:15px;font-weight:800;color:#0f5a1f;font-variant-numeric:tabular-nums}
+.p24-oc .stp{margin-top:8px;border-radius:14px;background:linear-gradient(90deg,#c9f27a,#e3f7a8);padding:9px 12px;font-size:12px;font-weight:700;color:#0b3d14}
+.p24-oc .stp.rd{background:linear-gradient(90deg,#4cc417,#9be03a)}
+.p24-oc button.cl{width:100%;margin-top:8px;border:0;border-radius:14px;padding:11px;font-weight:800;color:#fff;background:linear-gradient(90deg,#3f9b0b,#e3c20b)}
+.p24-nc{background:linear-gradient(135deg,#fff,#f2fbd4);border:1.5px solid #cfe58a;border-radius:24px;padding:14px;margin-bottom:14px;box-shadow:0 6px 16px rgba(80,140,10,.15)}
+.p24-nc h4{margin:0 0 2px;font-size:15px;color:#0b3d14}.p24-nc small{color:#7b8a6c;font-size:11px;letter-spacing:.5px}
+.p24-hms{display:flex;align-items:center;gap:6px;margin:10px 0}.p24-hms span{font-weight:800;color:#0f5a1f}
+.p24-hms div{background:#fff;border:1.5px solid #ecd37a;border-radius:12px;padding:6px 10px;text-align:center;font-size:22px;font-weight:800;color:#0f5a1f;min-width:54px;font-variant-numeric:tabular-nums}
+.p24-hms div small{display:block;font-size:9px;font-weight:600;color:#7b8a6c;letter-spacing:0}
+.p24-sh{display:flex;justify-content:space-between;align-items:center;margin:6px 2px 10px}.p24-sh h3{margin:0;font-size:16px;color:#0b3d14}
+.p24-sh button{border:0;border-radius:14px;padding:6px 14px;font-weight:800;background:linear-gradient(180deg,#f7d21d,#e3a800);color:#4a3600}
+.p24-light{position:fixed;inset:0;background:rgba(0,0,0,.82);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px}
+.p24-light img{max-width:100%;max-height:88vh;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+`;
+document.head.appendChild(st);
+window.p24Light=function(src){if(!src)return;const d=document.createElement('div');d.className='p24-light';d.onclick=()=>d.remove();d.innerHTML=`<img src="${esc(src)}" alt="">`;document.body.appendChild(d);};
+})();
+
+/* =====================================================================
+   PHASE 24 — یوزر پینل: کیٹگری (گول لوگو) ← پلانز (تصویر+نام کارڈ) ← پروڈکٹس (مکمل تفصیل)
+   اور My Farm میں ہر خریداری کا الگ کارڈ (ٹائمر، دن باقی، پروگریس)
+   یوزر یہاں کچھ ایڈٹ نہیں کر سکتا؛ ایڈٹ صرف اونر پینل میں ہے۔
+   ===================================================================== */
+(function(){
+const cats=()=>{const c=LS.get('pfb_custom_cats',null);return Array.isArray(c)&&c.length?c:null;};
+const catPic=c=>(c&&c.pic)||'';
+const circ=(src,emoji)=>`<div class="p24-circ">${src?`<img src="${esc(src)}" alt="" loading="lazy">`:esc(emoji||'🌱')}</div>`;
+const names=o=>`${esc(o.en||'')}${o.ur?`<small>${esc(o.ur)}</small>`:''}${o.sd?`<small>${esc(o.sd)}</small>`:''}`;
+const hrs=h=>h>=24&&h%24===0?(h/24)+(h===24?' Day':' Days'):h+' Hrs';
+
+/* ہوم کی کیٹگری ٹائل: گول لوگو + نام */
+if(typeof homeCatTile==='function'){
+  homeCatTile=function(c){return `<div class="p24-ct" onclick="go('/cat?c=${esc(c.id)}')">${circ(catPic(c),c.e)}<b>${esc(String(c.en||'').slice(0,22))}</b>${c.ur?`<small>${esc(c.ur)}</small>`:''}</div>`;};
+}
+
+function pAllCats(){
+  const cs=cats();
+  view('Farming','home',`<div class="page-title">🌱 Categories</div>${cs.map(c=>`<div class="p24-row" onclick="go('/cat?c=${esc(c.id)}')">${circ(catPic(c),c.e)}<div class="mid"><b>${esc(c.en)}</b>${c.ur?`<small>${esc(c.ur)}</small>`:''}${c.sd?`<small>${esc(c.sd)}</small>`:''}</div><span class="chev">›</span></div>`).join('')||'<div class="info-box">ابھی کوئی کیٹگری نہیں</div>'}`);
+}
+function pCatPlans(){
+  const cs=cats(),c=cs.find(x=>String(x.id)===String(params.get('c')))||cs[0];
+  view(c.en,'home',`<div class="p24-hero">${circ(catPic(c),c.e)}<div><h2>${esc(c.en)}</h2><small>${[c.ur,c.sd].filter(Boolean).map(esc).join(' · ')}</small></div></div>
+  <div class="p24-sh"><h3>📋 Plans</h3></div>
+  <div class="p24-pg">${(c.items||[]).map(it=>`<div class="p24-pcard" onclick="go('/item?i=${esc(it.id)}&c=${esc(c.id)}')"><div class="im">${it.pic?`<img src="${esc(it.pic)}" alt="" loading="lazy">`:esc(c.e||'🌱')}</div><div class="nm">${names(it)}<i>${(it.variants||[]).length} products</i></div></div>`).join('')||'<div class="info-box" style="grid-column:1/-1">اس کیٹگری میں ابھی کوئی پلان نہیں</div>'}</div>`);
+}
+function prodCard(c,it,v){
+  const pid=`c${it.id}_${v.key}`,p=PLANS.find(x=>x.id===pid)||{},credit=P24.kindOf(v)==='credit',img=v.pic||it.pic||catPic(c);
+  const exp=+v.exp||+v.dur||0,iv=+v.iv||24,q=P24.qtyLabel(v);
+  const stats=[['💰 Price',money(v.price)],
+    credit?['🎟 Credits',P24.credits(v)]:['📈 Profit / Unit',money(v.daily)],
+    ['⏳ Expiry',exp?exp+' Days':'—'],
+    credit?['🕒 1 Credit every',hrs(iv)]:['🕒 Collect every',hrs(iv)]];
+  if(credit&&+v.fixSell>0)stats.push(['🏷 Sell price',money(v.fixSell)]);
+  if(+v.pct>0)stats.push(['📊 Profit %',(+v.pct)+'%']);
+  if(q)stats.push(['⚖️ Quantity',q]);
+  if(!credit&&iv>0&&iv<=24)stats.push(['🔁 Per day',Math.round(24/iv*100)/100+' × '+(+v.per||1)]);
+  if(v.expMode==='date'&&v.expDate)stats.push(['📅 Valid till',v.expDate]);
+  return `<div class="p24-prod"><div class="top">${img?`<img src="${esc(img)}" alt="">`:esc(c.e||'🌱')}<span class="tag">${esc(it.en)}</span><span class="tag cr">${credit?'CREDIT':'UNIT'}</span></div>
+  <h3>${esc(v.nameEn||'')}${v.nameUr?' / '+esc(v.nameUr):''}${v.nameSd?' / '+esc(v.nameSd):''}</h3><div class="sub">${esc(c.en)} › ${esc(it.en)}</div>
+  <div class="p24-st">${stats.map(s=>`<div>${s[0]}<b>${s[1]}</b></div>`).join('')}</div>
+  ${v.note?`<div class="p24-note">${esc(v.note)}</div>`:''}
+  <button class="p24-buy" onclick="go('/deposit?plan=${esc(pid)}')">🛒 Buy Now</button></div>`;
+}
+function pPlanProducts(){
+  const cs=cats();let it=null,c=null;
+  for(const k of cs){const f=(k.items||[]).find(x=>String(x.id)===String(params.get('i')));if(f){it=f;c=k;break;}}
+  if(!it){go('/cats');return;}
+  view(it.en,'home',`<div class="p24-hero">${circ(it.pic||catPic(c),c.e)}<div><h2>${esc(it.en)}</h2><small>${[it.ur,it.sd].filter(Boolean).map(esc).join(' · ')}</small></div></div>
+  ${(it.variants||[]).map(v=>prodCard(c,it,v)).join('')||'<div class="info-box">اس پلان میں ابھی کوئی پروڈکٹ نہیں</div>'}`);
+}
+const __r24u=render;
+render=function(){
+  try{parseHash();
+    if(cats()&&['/cats','/cat','/item'].includes(route)){timers.forEach(clearInterval);timers=[];
+      if(route==='/cats')return pAllCats();if(route==='/cat')return pCatPlans();return pPlanProducts();}
+  }catch(e){console.warn('p24 user page',e);}
+  __r24u();
+};
+
+/* ---------- My Farm: ہر خریداری کا الگ کارڈ ---------- */
+const pad=n=>String(Math.max(0,n)).padStart(2,'0');
+const hms=ms=>{ms=Math.max(0,ms);return [Math.floor(ms/3600000),Math.floor(ms%3600000/60000),Math.floor(ms%60000/1000)];};
+function cardFor(o,u){
+  const p=PLANS.find(x=>x.id===o.planId);if(!p)return '';
+  const fx=!!p.fix,iv=ivMs(p),next=(o.lastCollect||0)+iv,now=Date.now();
+  const total=+o.expDays||+p.exp||0,left=o.exp?Math.max(0,Math.ceil((o.exp-now)/P24.DAY)):null;
+  const done=(left!=null&&total)?Math.min(total,Math.max(0,total-left)):null;
+  const pct=(done!=null&&total)?Math.round(done/total*100):0;
+  const fxc=Math.min(+p.dur||0,+o.fxc||0),need=+p.dur||0;
+  const ready=fx?(fxc<need&&next<=now):next<=now;
+  const img=planPic(p);
+  const tri=fx?[['Credits',fxc+'/'+need],['Every',Math.round(iv/3600000)+'h'],['Days Left',left==null?'—':left]]
+              :[['Units',1],['Per Collect',money(p.daily)],['Days Left',left==null?'—':left]];
+  const status=fx?(fxc>=need?(o.fxu?'✅ Unit collected':'🎁 Credits complete — Collect Unit'):'🎟 Credit production in progress'):(ready?'✅ Ready to collect':'🌱 Production in progress');
+  return `<div class="p24-oc" data-o="${esc(o.id)}"><div class="hd"><div class="im">${img?`<img src="${esc(img)}" alt="">`:esc(p.emoji||'🌱')}</div><div style="min-width:0"><b>${esc(p.name)}</b><small>${fx?'Credit plan':'Unit plan'} · bought ${esc(o.bought||'')}</small></div><span class="act">Active</span></div>
+  <div class="tri">${tri.map(t=>`<div>${t[0]}<b>${t[1]}</b></div>`).join('')}</div>
+  ${total?`<div class="pr"><span>Plan Progress</span><span>${done} / ${total} Days</span></div><div class="bar"><i style="width:${pct}%"></i></div>`:''}
+  <div class="nx"><div>${fx?'Next Credit In':'Next Collect In'}<small>Collection cycle: ${Math.round(iv/3600000)} hours</small></div><span class="tm" id="p24t-${esc(o.id)}">${ready?'READY':hms(next-now).map(pad).join(':')}</span></div>
+  <div class="stp ${ready?'rd':''}" id="p24s-${esc(o.id)}">${status}</div>
+  ${(fx&&fxc>=need&&!o.fxu)?`<button class="cl" onclick="fxUnit('${esc(o.id)}')">🎁 Collect Unit</button>`:(ready?`<button class="cl" onclick="${fx?`fxCol('${esc(o.id)}')`:`collect('${esc(p.id)}')`}">✅ Collect</button>`:'')}
+  ${(fx&&availUnits(u,p.id)>0)?`<button class="cl" style="background:#fff;color:#0f5a1f;border:2px solid #b4d84a" onclick="sellSheet('${esc(p.id)}')">💰 Sell Unit — ${money(p.fixPrice)}</button>`:''}</div>`;
+}
+const __mf24=pMyFarming;
+pMyFarming=function(){
+  __mf24();
+  try{
+    const u=currentUser(),pc=$('pageContent');if(!u||!pc)return;
+    const os=myOrders(u.username).filter(o=>{const p=PLANS.find(x=>x.id===o.planId);return p&&!p.product;});
+    if(!os.length)return;
+    const nxt=os.map(o=>{const p=PLANS.find(x=>x.id===o.planId);return {o,p,at:(o.lastCollect||0)+ivMs(p)};}).sort((a,b)=>a.at-b.at)[0];
+    const html=`<div class="p24-nc"><h4>🟢 Next Collection</h4><small>${esc(nxt.p.name.toUpperCase())}</small><div class="p24-hms" id="p24hms"></div></div>
+      <div class="p24-sh"><h3>Your Active Plans (${os.length})</h3><button onclick="go('/cats')">Buy +</button></div>${os.map(o=>cardFor(o,u)).join('')}`;
+    pc.querySelectorAll('.fxc').forEach(e=>{e.style.display='none';});  /* پرانے کریڈٹ کارڈ کی جگہ اب نئے کارڈ */
+    const t=pc.querySelector('.page-title');
+    if(t)t.insertAdjacentHTML('afterend',html);else pc.insertAdjacentHTML('afterbegin',html);
+    const tick=()=>{
+      const now=Date.now(),h=$('p24hms');
+      if(h){const d=hms(nxt.at-now);h.innerHTML=`<div>${pad(d[0])}<small>Hours</small></div><span>:</span><div>${pad(d[1])}<small>Minutes</small></div><span>:</span><div>${pad(d[2])}<small>Seconds</small></div>`;}
+      os.forEach(o=>{const p=PLANS.find(x=>x.id===o.planId),el=$('p24t-'+o.id);if(!el||!p)return;const r=(o.lastCollect||0)+ivMs(p)-now;el.textContent=r>0?hms(r).map(pad).join(':'):'READY';});
+    };
+    tick();timers.push(setInterval(tick,1000));
+  }catch(e){console.warn('p24 farm',e);}
+};
+})();
+
+
 render();
 
 </script>
