@@ -280,11 +280,11 @@ var APP  = window.PF_APP || 'user';
 
 /* کون سی LS keys کلاؤڈ سے sync ہوتی ہیں */
 var ROW = { pfb_users:'username', pfb_orders:'id', pfb_deposits:'id', pfb_withdrawals:'id', pfb_txs:'id',
-            pfb_notifs:'id', pfb_ref_earn:'id', pfb_forgot:'id', pfb_msgs:'id', pfb_news:'id',
+            pfb_notifs:'id', pfb_ref_earn:'id', pfb_refrw:'id', pfb_forgot:'id', pfb_msgs:'id', pfb_news:'id',
             pfb_admin_logs:'id', pfb_admins:'username' };
-var REV  = { pfb_txs:1, pfb_notifs:1, pfb_ref_earn:1, pfb_forgot:1, pfb_msgs:1, pfb_news:1, pfb_admin_logs:1 }; /* نیا اوپر */
+var REV  = { pfb_txs:1, pfb_notifs:1, pfb_ref_earn:1, pfb_refrw:1, pfb_forgot:1, pfb_msgs:1, pfb_news:1, pfb_admin_logs:1 }; /* نیا اوپر */
 var BLOB = ['pfb_contacts','pfb_links','pfb_policies','pfb_farmpics','pfb_catov','pfb_pins','pfb_custom_cats',
-            'pfb_custom_icons','pfb_ref_cfg','pfb_sites','pfb_p1_plans','pfb_brand','pfb_p1_pay','pfb_videos'];
+            'pfb_custom_icons','pfb_ref_cfg','pfb_sites','pfb_p1_plans','pfb_brand','pfb_p1_pay','pfb_videos','pfb_shops','pfb_codes','pfb_sellcfg'];
 var NODEL = { pfb_notifs:1, pfb_txs:1, pfb_ref_earn:1, pfb_forgot:1, pfb_msgs:1, pfb_admin_logs:1 }; /* پرانی فائل ان فہرستوں کو 60/200 پر کاٹتی ہے — سرور سے ڈیلیٹ نہ کریں */
 var ROWKEYS = Object.keys(ROW);
 var ALL = ROWKEYS.concat(BLOB);
@@ -799,7 +799,7 @@ const unreadCount = user => LS.get('pfb_notifs',[]).filter(n=>n.user===user && !
 function addOrder(user, planId){
   const p = PLANS.find(x=>x.id===planId);
   const orders = LS.get('pfb_orders',[]);
-  orders.push({id:uid(), user, planId, bought:nowStr(), lastCollect:Date.now(), collected:0, status:'active'});
+  orders.push({id:uid(), user, planId, bought:nowStr(), lastCollect:Date.now(), collected:0, status:'active', price:(p&&+p.price)||0});
   LS.set('pfb_orders',orders);
   notify(user, `✅ آپ کی ${p.name} یونٹ ایپروو ہو گئی — روزانہ ${p.daily} روپے کمائیں!`);
 }
@@ -1183,7 +1183,7 @@ function pPolicies(){
 const farmPics = id => { const up=(LS.get('pfb_farmpics',{})[id])||[]; return up.length?up:[FARMS.find(f=>f.id===id).img]; };
 function pFarming(){
   view('Farming','home',`<div class="page-title">🌱 Farming — ہماری فارمنگ</div>
-  ${FARMS.map(f=>`<div class="farm-card"><h3>${f.emoji} ${f.name}<small>${f.ur}</small></h3>
+  ${FARMS.map(f=>`<div class="farm-card"><h3>${f.name}<small>${f.ur}</small></h3>
     <div class="farm-pics">${farmPics(f.id).map(p=>`<img src="${imgSrc(p)}" alt="${f.name}" loading="lazy">`).join('')}</div></div>`).join('')}
   <div style="height:20px"></div>`);
 }
@@ -1303,7 +1303,7 @@ function pMyFarming(){
   let html=`<div class="page-title">🚜 My Farming — میری خریدی ہوئی یونٹس</div>`;
   if(!orders.length) html+=`<div class="info-box">ابھی آپ نے کوئی یونٹ نہیں خریدا۔ <a href="#/plans" style="color:var(--green);font-weight:700">Plans میں جائیں ›</a></div>`;
   Object.keys(groups).forEach(pid=>{
-    const p=PLANS.find(x=>x.id===pid), qty=groups[pid].length;
+    const p=PLANS.find(x=>x.id===pid), qty=groups[pid].length; if(!p) return;
     html+=`<div class="unit-card">
       <div class="uhead"><div class="uemoji">${p.emoji}</div><div><b>${p.name}</b><small>${p.desc}</small></div></div>
       <div class="unit-stat"><div>Units<b>${qty}</b></div><div>Daily Income<b>${money(p.daily*qty)}</b></div><div>Per Unit<b>${money(p.daily)}</b></div></div>
@@ -1312,7 +1312,7 @@ function pMyFarming(){
   });
   view('My Farming','farm',html+'<div style="height:20px"></div>');
   const tick=()=>Object.keys(groups).forEach(pid=>{
-    const p=PLANS.find(x=>x.id===pid), list=groups[pid];
+    const p=PLANS.find(x=>x.id===pid), list=groups[pid]; if(!p) return;
     const ready=Math.round(dueEarn(u0.username,pid)/p.daily);
     const oldest=Math.min(...list.map(o=>o.lastCollect));
     const pct=Math.min(100,Math.round(((Date.now()-oldest)/ivMs(p))*100));
@@ -1971,7 +1971,7 @@ function pTasks(){
 function redeemCode(){const u=currentUser(),c=$('redeemInput').value.trim().toUpperCase(),codes=LS.get('pfb_redeem_codes',{});const reward=Number(codes[c]||0);if(!reward)return $('redeemMsg').textContent='Invalid or expired code';u.redeemed=u.redeemed||[];if(u.redeemed.includes(c))return $('redeemMsg').textContent='Code already used';u.redeemed.push(c);u.balance+=reward;saveUser(u);logTx(u.username,'Task',reward,'Redeem code '+c,'approved');$('redeemMsg').textContent='Code redeemed: '+money(reward); }
 function redeemVideo(i){const u=currentUser(),c=$('ytcode'+i).value.trim().toUpperCase(),codes=LS.get('pfb_video_codes',{}),reward=Number(codes[c]||0);if(!reward)return toast('Invalid video code');u.redeemed=u.redeemed||[];if(u.redeemed.includes(c))return toast('Code already used');u.redeemed.push(c);u.balance+=reward;saveUser(u);logTx(u.username,'Task',reward,'YouTube reward '+YT_VIDEOS[i].t,'approved');toast('Reward added: '+money(reward));render();}
 function pFarming(){
- view('Farming','home',`<div class="page-title">🌱 Farming</div>${FARMS.map(f=>`<div class="farm-card"><h3>${f.emoji} ${f.name}<small>${f.ur}</small></h3><div class="farm-pics">${farmPics(f.id).slice(0,1).map(p=>`<img src="${imgSrc(p)}" alt="${f.name}">`).join('')}</div><button class="btn-outline" style="width:100%;margin-top:8px" onclick="go('/plans?cat=${f.id==='crops'?'plants':f.id}')">Explore ${f.name} →</button></div>`).join('')}`);
+ view('Farming','home',`<div class="page-title">🌱 Farming</div>${FARMS.map(f=>`<div class="farm-card"><h3>${f.name}<small>${f.ur}</small></h3><div class="farm-pics">${farmPics(f.id).slice(0,1).map(p=>`<img src="${imgSrc(p)}" alt="${f.name}">`).join('')}</div><button class="btn-outline" style="width:100%;margin-top:8px" onclick="go('/plans?cat=${f.id==='crops'?'plants':f.id}')">Explore ${f.name} →</button></div>`).join('')}`);
 }
 /* Hide admin-only navigation and remove public message box */
 const __oldView=view;
@@ -2044,7 +2044,7 @@ newsCard=function(n,withShare=true){const im=imgSrc(n.img),s=newsSoc()[n.id]||{l
 const SELL_RATES=[{l:'Urgent / فوری',d:0,r:.70},{l:'1 day / ایک دن',d:1,r:.75},{l:'2 days / دو دن',d:2,r:.80},{l:'3 days / تین دن',d:3,r:.85},{l:'1 week / ایک ہفتہ',d:7,r:.90},{l:'2 weeks / دو ہفتے',d:14,r:1}];
 function releasePending(){const u=currentUser();if(!u||!u.pending||!u.pending.length)return;const due=u.pending.filter(p=>p.at<=Date.now());if(!due.length)return;u.balance+=due.reduce((a,p)=>a+p.amount,0);u.pending=u.pending.filter(p=>p.at>Date.now());saveUser(u);notify(u.username,'💰 آپ کی سیل کی رقم بیلنس میں شامل ہو گئی۔');}
 function sellSheet(pid){const u=currentUser(),p=PLANS.find(x=>x.id===pid),q=myOrders(u.username).filter(o=>o.planId===pid).length;if(!q)return;
- sheet(`<h2>${p.emoji} Sell — ${p.name}</h2><p style="font-size:13px;margin-bottom:8px">Units: <b>${q}</b></p>${SELL_RATES.map((s,i)=>`<button class="btn-outline" style="width:100%;margin-bottom:8px;display:flex;justify-content:space-between" onclick="doSell('${pid}',${i})"><span>${s.l}</span><b>${money(Math.round(p.price*q*s.r))}</b></button>`).join('')}`);}
+ sheet(`<h2>${planIcon(p,26,6)} Sell — ${p.name}</h2><p style="font-size:13px;margin-bottom:8px">Units: <b>${q}</b></p>${SELL_RATES.map((s,i)=>`<button class="btn-outline" style="width:100%;margin-bottom:8px;display:flex;justify-content:space-between" onclick="doSell('${pid}',${i})"><span>${s.l}</span><b>${money(Math.round(p.price*q*s.r))}</b></button>`).join('')}`);}
 function doSell(pid,i){const u=currentUser(),p=PLANS.find(x=>x.id===pid),s=SELL_RATES[i],all=LS.get('pfb_orders',[]);let q=0;
  all.forEach(o=>{if(o.user===u.username&&o.planId===pid&&o.status==='active'){o.status='sold';q++;}});if(!q)return;LS.set('pfb_orders',all);
  const amt=Math.round(p.price*q*s.r);u.pending=u.pending||[];s.d?u.pending.push({amount:amt,at:Date.now()+s.d*DAY_MS}):(u.balance+=amt);saveUser(u);
@@ -2190,7 +2190,7 @@ pHome=function(){__h4();const u=currentUser();if(!u)return;
      <div style="padding:6px 4px 8px"><b style="font-size:11px;display:block;line-height:1.2">${c.en.split(' ')[0]}</b><small style="font-size:9px;color:var(--muted)">${c.ur.split(' ')[0]}</small></div>
    </div>`).join('')+`<div onclick="go('/cats')" style="flex:0 0 72px;background:var(--green-light);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)"><span style="font-size:22px">＋</span><b style="font-size:11px;color:var(--green-dark)">See All</b></div>`;
  }
- const pg=document.querySelector('.plan-grid');if(pg){pg.className='';pg.style.cssText='display:flex;gap:8px;overflow-x:auto;padding-bottom:6px';pg.innerHTML=pins().map(id=>ALLITEMS.find(x=>x.id===id)).filter(Boolean).slice(0,5).map(it=>itemCard(it,'96px')).join('')+`<div onclick="go('/cats')" style="flex:0 0 70px;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--green);cursor:pointer">See All ›</div>`;}
+ const pg=document.querySelector('.plan-grid');if(pg){pg.className='';pg.style.cssText='display:flex;gap:8px;overflow-x:auto;padding-bottom:6px';pg.innerHTML=pinnedItems().slice(0,5).map(it=>lItemCard(it,'96px')).join('')+`<div onclick="go('/cats')" style="flex:0 0 70px;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--green);cursor:pointer">See All ›</div>`;}
  document.querySelectorAll('.section-h a').forEach(a=>{if(/plans/.test(a.getAttribute('href')))a.setAttribute('href','#/cats');});
  const map={'Contact Admin':'contact','Social Channels':'community','Go to New Website':'web','Notifications':'bell','Withdraw':'withdraw','Daily Tasks':'task','Profile':'user','Farming News':'news'};
  document.querySelectorAll('.icon-item').forEach(b=>{const k=map[b.querySelector('b')?.textContent.trim()];const s=b.querySelector('span');if(k&&s){s.innerHTML=ic(k,40);s.style.fontSize='0';}});
@@ -2305,7 +2305,7 @@ function loadCats(){
         variants: defaultVariants(it)
       }))
     }));
-    LS.set('pfb_custom_cats', seed);
+    if(window.PF_APP==='owner') LS.set('pfb_custom_cats', seed);
     return seed;
   }
   return [];
@@ -2346,7 +2346,7 @@ function syncPlansFromCats(){
             name: `${it.en} — ${v.nameEn}${v.nameUr?' / '+v.nameUr:''}`,
             emoji: c.e || '🌱',
             price, daily, dur,
-            iv: (+(ov[it.id]?.p?.[v.key]?.iv)||+v.iv||24),
+            iv: (+(ov[it.id]?.p?.[v.key]?.iv) || +v.iv || 24),
             desc: v.note || it.ur || ''
           });
         });
@@ -2572,7 +2572,9 @@ function ocFarmCat(cid){
       <div style="font-size:10px;color:#3fb950">${(it.variants||[]).length} price boxes</div></div>
       <span style="color:#8b949e">›</span>
     </div>`).join('') : '<div class="oc-empty">No items yet. Add tomato, mango, etc.</div>'}
-  </div>`;
+  </div>
+  ${(()=>{const others=cats.filter(x=>String(x.id)!==String(c.id)).flatMap(x=>(x.items||[]).map(it=>({cid:x.id,cn:x.en,it})));
+    return others.length?`<div class="oc-card"><h3>📥 دوسری کیٹیگری سے آئٹم یہاں لائیں</h3><div class="oc-row"><select id="bringSel" style="flex:1">${others.map(o=>`<option value="${esc(o.cid)}|${esc(o.it.id)}">${esc(o.cn)} — ${esc(o.it.en)}</option>`).join('')}</select><button class="oc-btn" onclick="ocBringItem('${c.id}')">➡️ یہاں لائیں</button></div></div>`:'';})()}`;
 }
 window.ocSaveCat = function(id){
   const cats = loadCats();
@@ -2637,6 +2639,8 @@ function ocFarmItem(cid, iid){
       <div><label>English Name</label><input id="itEn" value="${esc(it.en)}"></div>
       <div><label>Urdu / سندھی</label><input id="itUr" value="${esc(it.ur||'')}"></div>
     </div>
+    <label>📦 کیٹیگری منتقل کریں — اس آئٹم کو دوسری کیٹیگری میں ڈالیں (پلان، قیمت، پن سب ساتھ جائیں گے)</label>
+    <div class="oc-row" style="margin-bottom:8px"><select id="itMove" style="flex:1">${cats.map(x=>`<option value="${esc(x.id)}" ${String(x.id)===String(cid)?'selected':''}>${esc(x.en)}</option>`).join('')}</select><button class="oc-btn" onclick="ocMoveItem('${cid}','${iid}')">➡️ Move</button></div>
     <label>Item Picture (یوزرز کو یہ دکھے گی)</label>
     <div class="oc-pic-box" onclick="$('itPicFile').click()">${it.pic?`<img src="${it.pic}">`:'📷 Click to upload picture'}</div>
     <input type="file" id="itPicFile" accept="image/*" style="display:none" onchange="ocItemPic('${cid}','${iid}',this)">
@@ -2652,10 +2656,15 @@ function ocFarmItem(cid, iid){
     </div>
     <p style="font-size:12px;color:#8b949e;margin-bottom:10px">ہر باکس = ایک پروڈکٹ ویرینٹ (مثلاً Fresh، Dry، Ketchup)۔ نام English + سندھی/اردو، پرائس، روزانہ آمدنی، دن، اور نوٹ (math بھی لکھ سکتے ہیں)۔</p>
     <div class="oc-variant" style="margin-bottom:10px"><label>📝 Script / تعارف — یوزر کو اس آئٹم کے اوپر دکھے گا</label><textarea id="iScript" placeholder="چھوٹا سا تعارف یا ہدایت لکھیں...">${esc((LS.get('pfb_catov',{})[iid]||{}).script||'')}</textarea><button class="oc-btn" style="margin-top:8px;width:100%" onclick="ocSaveScript('${iid}')">💾 Save Script</button></div>
-    <div class="oc-variant" style="margin-bottom:10px"><label>📂 اس آئٹم کو دوسری کیٹیگری میں منتقل کریں / Move to category</label><select id="iMove">${cats.map(x=>`<option value="${x.id}" ${String(x.id)===String(cid)?'selected':''}>${esc(x.en)}</option>`).join('')}</select><button class="oc-btn" style="margin-top:8px;width:100%" onclick="ocMoveItem('${cid}','${iid}')">📂 Move</button></div>
     ${vars.map((v,i)=>`<div class="oc-variant" id="var_${i}">
       <div class="vhead"><b style="font-size:12px">Box #${i+1}</b>
         <button class="oc-btn red sm" onclick="ocDelVariant('${cid}','${iid}',${i})">✕</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin:6px 0">
+        <div class="oc-pic-box" style="width:64px;height:64px;flex:none;cursor:pointer;overflow:hidden" onclick="$('vpic_${i}').click()">${v.pic?`<img src="${v.pic}" alt="" style="width:100%;height:100%;object-fit:cover">`:'📷'}</div>
+        <div style="font-size:11px;color:#8b949e;flex:1">🖼️ اس باکس کی تصویر (ایموجی کی جگہ یوزر کو یہی دکھے گی)</div>
+        ${v.pic?`<button class="oc-btn red sm" onclick="ocVarPicDel('${cid}','${iid}',${i})">✕</button>`:''}
+        <input type="file" id="vpic_${i}" accept="image/*" style="display:none" onchange="ocVarPic('${cid}','${iid}',${i},this)">
       </div>
       <div class="oc-grid2">
         <div><label>Name EN</label><input id="vnEn_${i}" value="${esc(v.nameEn||'')}" placeholder="e.g. Ketchup"></div>
@@ -2752,6 +2761,46 @@ window.ocSaveVariants = function(cid,iid){
   logAdminAction('save_variants', it.en);
   toast('✅ All price boxes saved — users will see them');
   pAdmin();
+};
+
+
+/* ---- Phase 9: ویریئنٹ کی تصویر + آئٹم کو دوسری کیٹیگری میں منتقل کرنا ---- */
+window.ocVarPic = function(cid,iid,idx,inp){
+  const f = inp.files?.[0]; if(!f) return;
+  resizeImage(f, 500, d=>{
+    try{ window.ocSaveVariants(cid,iid); }catch(e){}
+    const cats = loadCats();
+    const it = cats.find(x=>String(x.id)===String(cid))?.items?.find(x=>String(x.id)===String(iid));
+    if(!it || !it.variants || !it.variants[idx]) return;
+    it.variants[idx].pic = d; saveCats(cats); toast('✅ تصویر لگ گئی'); pAdmin();
+  });
+};
+window.ocVarPicDel = function(cid,iid,idx){
+  try{ window.ocSaveVariants(cid,iid); }catch(e){}
+  const cats = loadCats();
+  const it = cats.find(x=>String(x.id)===String(cid))?.items?.find(x=>String(x.id)===String(iid));
+  if(!it || !it.variants || !it.variants[idx]) return;
+  it.variants[idx].pic = ''; saveCats(cats); pAdmin();
+};
+window.ocMoveItem = function(cid,iid,toCid){
+  toCid = toCid || ($('itMove') && $('itMove').value);
+  if(!toCid || String(toCid)===String(cid)) return toast('دوسری کیٹیگری چنیں');
+  const cats = loadCats();
+  const from = cats.find(x=>String(x.id)===String(cid)), to = cats.find(x=>String(x.id)===String(toCid));
+  if(!from || !to) return toast('کیٹیگری نہیں ملی');
+  const i = (from.items||[]).findIndex(x=>String(x.id)===String(iid)); if(i<0) return toast('آئٹم نہیں ملا');
+  const it = from.items.splice(i,1)[0];
+  to.items = to.items || []; to.items.push(it);
+  saveCats(cats);
+  logAdminAction('move_item', it.en+' → '+to.en);
+  toast('✅ '+it.en+' ← '+to.en+' میں منتقل');
+  sessionStorage.setItem('oc_farm_sub','item:'+to.id+':'+it.id);
+  pAdmin();
+};
+window.ocBringItem = function(toCid){
+  const v = (($('bringSel')||{}).value)||''; const k = v.split('|');
+  if(!k[0] || !k[1]) return toast('آئٹم چنیں');
+  window.ocMoveItem(k[0], k[1], toCid);
 };
 
 /* ---------- NEWS ---------- */
@@ -2966,6 +3015,44 @@ if(__oldIc){
 
 /* Sync plans on load */
 try{ syncPlansFromCats(); }catch(e){}
+window.__syncCats = syncPlansFromCats;
+
+/* ① آئٹم کے ہر پرائس باکس میں سیل پیریڈ */
+const __ofi17=ocFarmItem;
+ocFarmItem=function(cid,iid){
+  let h=__ofi17(cid,iid);
+  const c=loadCats().find(x=>String(x.id)===String(cid)),it=c&&(c.items||[]).find(x=>String(x.id)===String(iid));
+  const vars=(it&&it.variants)||[];let k=-1;
+  return h.replace(/<label>Note \/ Comment \(English/g,m=>{k++;const v=vars[k]||{};return per17Html('vpn_'+k,'vpu_'+k,'vsn_'+k,v.pn,v.pu,v.sellNote)+m;});
+};
+const __osv17=window.ocSaveVariants;
+window.ocSaveVariants=function(cid,iid){
+  const cats=loadCats(),c=cats.find(x=>String(x.id)===String(cid)),it=c&&(c.items||[]).find(x=>String(x.id)===String(iid));
+  if(it){(it.variants||[]).forEach((v,i)=>{
+    const n=Math.max(1,Math.round(+($('vpn_'+i)?.value)||1)),u=$('vpu_'+i)?.value||'day';
+    v.pn=n;v.pu=u;v.sellNote=($('vsn_'+i)?.value||'').trim();
+    if(!(n===1&&u==='day')&&$('vu_'+i)) $('vu_'+i).value=per17Days(n,u);   /* Days خودکار */
+  });saveCats(cats);}
+  return __osv17(cid,iid);
+};
+/* نیا آئٹم بناتے وقت ایڈمن سے سیل پیریڈ پوچھنا */
+window.ocAddItem=function(cid){
+  const en=prompt('Item name (English) e.g. Tomato:');
+  if(!en||!en.trim()) return;
+  const ur=prompt('Item name (Urdu/Sindhi) e.g. ٹماٹر:')||'';
+  const pt=prompt('یوزر یہ چیز کتنے وقت بعد سیل کر سکتا ہے؟\nلکھیں: 1 day / 2 weeks / 2 months / 1 year\n(خالی چھوڑیں = روزانہ Per Day)','1 day');
+  if(pt===null) return;
+  const pr=per17Parse(pt),days=(pr.n===1&&pr.u==='day')?120:per17Days(pr.n,pr.u);
+  const cats=loadCats(),c=cats.find(x=>String(x.id)===String(cid));if(!c) return;
+  const iid=cid+'_'+Date.now();
+  c.items=c.items||[];
+  c.items.push({id:iid,en:en.trim(),ur:ur.trim(),pic:'',variants:[
+    {key:'fresh',nameEn:'Fresh',nameUr:'تازہ',price:1500,daily:80,dur:days,pn:pr.n,pu:pr.u,note:''},
+    {key:'std',nameEn:'Standard',nameUr:'سٹینڈرڈ',price:2000,daily:110,dur:days,pn:pr.n,pu:pr.u,note:''}]});
+  saveCats(cats);logAdminAction('add_item',en);toast('✅ Item added');
+  sessionStorage.setItem('oc_farm_sub','item:'+cid+':'+iid);pAdmin();
+};
+
 
 /* Make CAT12 user pages pick up custom pics from catov / custom cats */
 const __oldItemPic = typeof itemPic === 'function' ? itemPic : null;
@@ -2983,8 +3070,6 @@ if(typeof itemPic === 'undefined'){
 }
 
 window.__oc = {ocFarm, ocNews, ocLinks, ocPolicies, ocIcons};
-window.ocSaveScript=function(iid){const o=LS.get('pfb_catov',{});o[iid]=o[iid]||{};o[iid].script=($('iScript')?.value||'').trim();LS.set('pfb_catov',o);logAdminAction('save_script',iid);toast('✅ Script saved');};
-window.ocMoveItem=function(cid,iid){const to=$('iMove')?.value;if(!to||String(to)===String(cid))return toast('دوسری کیٹیگری چنیں');const cs=loadCats();const a=cs.find(x=>String(x.id)===String(cid)),b=cs.find(x=>String(x.id)===String(to));if(!a||!b)return;const i=(a.items||[]).findIndex(x=>String(x.id)===String(iid));if(i<0)return;b.items=b.items||[];b.items.push(a.items.splice(i,1)[0]);saveCats(cs);logAdminAction('move_item',iid+' -> '+to);toast('✅ آئٹم منتقل ہو گیا');try{ocFarmBack();}catch(e){oc3Refresh();}};
 console.log('[Owner Control Center v3] loaded');
 })();
 
@@ -3028,7 +3113,7 @@ console.log('[Owner Control Center v3] loaded');
     ${c.pic?`<div style="border-radius:16px;overflow:hidden;margin-bottom:14px"><img src="${c.pic}" style="width:100%;height:150px;object-fit:cover"></div>`:''}
     <div style="display:flex;flex-wrap:wrap;gap:10px">
     ${(c.items||[]).map(it=>`<div onclick="go('/item?i=${it.id}&c=${c.id}')" style="flex:0 0 calc(50% - 5px);background:#fff;border-radius:14px;box-shadow:var(--shadow);cursor:pointer;overflow:hidden">
-      ${it.pic?`<img src="${it.pic}" style="width:100%;height:72px;object-fit:cover">`:`<div style="height:72px;display:flex;align-items:center;justify-content:center;font-size:32px;background:linear-gradient(135deg,#e6f4ea,#cfe9d6)">${c.e||'🌱'}</div>`}
+      ${picBox(liveItemPic(it,c),c.e,72,32)}
       <div style="padding:8px 6px;font-size:12px;font-weight:700;text-align:center;line-height:1.3">${esc(it.en)}<br><small style="font-weight:500;color:var(--muted)">${esc(it.ur||'')}</small></div>
     </div>`).join('')}
     </div>`);
@@ -3048,7 +3133,7 @@ console.log('[Owner Control Center v3] loaded');
     const vars = it.variants || [];
     view(it.en,'home',`<div class="page-title">${esc(it.en)} — ${esc(it.ur||'')}</div>
     <div style="border-radius:16px;overflow:hidden;margin-bottom:14px;box-shadow:var(--shadow)">
-      ${it.pic?`<img src="${it.pic}" style="width:100%;height:190px;object-fit:cover">`:`<div style="height:190px;display:flex;align-items:center;justify-content:center;font-size:60px;background:linear-gradient(135deg,#e6f4ea,#cfe9d6)">${c?.e||'🌱'}</div>`}
+      ${picBox(liveItemPic(it,c),c?.e,190,60)}
     </div>
     <div style="display:grid;grid-template-columns:1fr;gap:12px">
     ${vars.map(v=>{
@@ -3060,7 +3145,7 @@ console.log('[Owner Control Center v3] loaded');
       }
       return `<div class="unit-card" style="padding:0;overflow:hidden">
         <div style="background:linear-gradient(135deg,#e6f4ea,#cfe9d6);padding:12px;display:flex;align-items:center;gap:12px">
-          <div style="width:56px;height:56px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 2px 8px rgba(0,0,0,.08);overflow:hidden">${it.pic?`<img src="${it.pic}" alt="" style="width:100%;height:100%;object-fit:cover">`:(c?.e||'🌱')}</div>
+          <div style="width:56px;height:56px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 2px 8px rgba(0,0,0,.08);overflow:hidden">${(v.pic||liveItemPic(it,c))?`<img src="${esc(v.pic||liveItemPic(it,c))}" alt="" style="width:100%;height:100%;object-fit:cover">`:(c?.e||'🌱')}</div>
           <div><b style="font-size:15px">${esc(v.nameEn)}${v.nameUr?' / '+esc(v.nameUr):''}</b>
           <div style="font-size:12px;color:var(--muted)">${esc(it.en)}</div></div>
         </div>
@@ -3404,7 +3489,7 @@ const getDeps  = () => LS.get('pfb_deposits',[]);
 const getWds   = () => LS.get('pfb_withdrawals',[]);
 const getOrds  = () => LS.get('pfb_orders',[]);
 const ts2n = s => { const m=String(s||'').match(/(\d+)\/(\d+)\/(\d+),?\s*(\d+):(\d+)(?::(\d+))?/); return m? new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5],+(m[6]||0)).getTime() : 0; };
-const pend = () => ({ buy:getDeps().filter(d=>d.status==='pending').length, wd:getWds().filter(w=>w.status==='pending').length });
+const pend = () => ({ emg:getDeps().filter(d=>d.emg&&d.status==='pending').length, buy:getDeps().filter(d=>d.status==='pending'&&!d.emg).length, wd:getWds().filter(w=>w.status==='pending').length });
 const planName = id => (PLANS.find(p=>p.id===id)||{}).name || id;
 const initial = n => (String(n||'?').trim()[0]||'?').toUpperCase();
 const avatarOf = u => u.avatar ? `<img src="${u.avatar}">` : E(initial(u.name));
@@ -3454,6 +3539,10 @@ function menuFor(isOwn){
     ['ref','🤝','ریفرل سسٹم','Referrals'],
     ['farm','🌱','فارمنگ مینیجر','Farming Manager'],
     ['plans','🧩','پلانز مینیجر','Plans Manager'],
+    ['shops','🏪','دکانیں / سیلرز','Shops & Sellers'],
+    ['emg','🚨','ایمرجنسی بائرز','Emergency Buyers'],
+    ['cycle','⏱','سیل سائیکل','Sell Cycle'],
+    ['z18','🏅','سرٹیفکیٹ / پاپ اپ / My Farm','Certs & Popup'],
     ['links','🔗','لنکس اور رابطے','Links & Contacts'],
     ['policies','📜','پالیسیز','Policies'],
     ['icons','🎨','آئیکونز اور برانڈ','Icons & Brand'],
@@ -3466,6 +3555,7 @@ function menuFor(isOwn){
     ['users','👥','یوزر ڈیٹیل','User Details'],
     ['wd','🏧','ود ڈرا ریکوئسٹ','Withdraw Requests'],
     ['buy','🛒','خریداری ریکوئسٹ','Buy Requests'],
+    ['emg','🚨','ایمرجنسی بائرز','Emergency Buyers'],
     ['forgot','🔑','پاسورڈ ریکوئسٹ','Forgot Password'],
     ['settings','⚙️','میرا پاسورڈ','My Password']
   ];
@@ -3496,7 +3586,7 @@ window.pAdmin = function(){
   if(!menu.find(m=>m[0]===staffTab)) staffTab = 'dash';
   const cur = menu.find(m=>m[0]===staffTab);
   const pc = pend();
-  const badge = k => k==='buy'&&pc.buy ? pc.buy : k==='wd'&&pc.wd ? pc.wd : 0;
+  const badge = k => k==='emg'&&pc.emg ? pc.emg : k==='buy'&&pc.buy ? pc.buy : k==='wd'&&pc.wd ? pc.wd : 0;
   const tabs = menu.filter(m=>TAB_KEYS.includes(m[0]));
   $('root').innerHTML = `<div class="oc3">
     <div class="oc3-ovl" id="oc3Ovl" onclick="oc3Side(false)"></div>
@@ -3552,9 +3642,13 @@ function oc3Render(isOwn){
     income:   () => S.iOpen ? oc3IncomeDetail(S.iOpen) : oc3IncomeList(),
     pin:      () => window.oc3PinPage(),
     yt:       () => window.oc3YtPage(),
-    ref:      () => oc3Ref(),
+    ref:      () => window.ocRefPage ? window.ocRefPage(oc3Ref()) : oc3Ref(),
     farm:     () => OC.ocFarm ? OC.ocFarm() : '',
     plans:    () => window.pf1PlansPanel ? window.pf1PlansPanel() : '',
+    shops:    () => window.ocShopsPage ? window.ocShopsPage() : '',
+    emg:      () => window.ocEmgPage ? window.ocEmgPage() : '',
+    z18:      () => window.ocZ18Page ? window.ocZ18Page() : '',
+    cycle:    () => window.ocCyclePage ? window.ocCyclePage() : '',
     links:    () => OC.ocLinks ? OC.ocLinks() : '',
     policies: () => OC.ocPolicies ? OC.ocPolicies() : '',
     icons:    () => OC.ocIcons ? OC.ocIcons() : '',
@@ -3853,7 +3947,7 @@ function chipsHTML(which, list){
 }
 window.oc3Fil = function(which,v){ if(which==='buy') S.fBuy=v; else S.fWd=v; $('ocBody').innerHTML = which==='buy'?oc3Buy():oc3Wd(); };
 function oc3Buy(){
-  const all = getDeps(); const f = S.fBuy;
+  const all = getDeps().filter(d=>!d.emg); const f = S.fBuy;
   const list = all.filter(d=>f==='all'||d.status===f).slice().reverse();
   const users = getUsers();
   return chipsHTML('buy', all) + (list.length ? list.map(d=>{
@@ -3970,6 +4064,361 @@ console.log('[Owner Panel v3] loaded');
 })();
 
 
+/* =====================================================================
+   دکانیں / سیلرز مینیجر (اونر) + ریفرل ٹری — یوزر کے Sell صفحے پر یہی دکانیں دکھتی ہیں
+   ===================================================================== */
+window.ocShopsPage=function(){
+  const raw=LS.get('pfb_shops',null),list=Array.isArray(raw)?raw:[];
+  const th=s=>`<div style="width:58px;height:58px;border-radius:14px;overflow:hidden;background:#e6f4ea;display:flex;align-items:center;justify-content:center;flex:none;font-size:28px">${s.img?`<img src="${esc(s.img)}" alt="" style="width:100%;height:100%;object-fit:cover">`:'🏪'}</div>`;
+  const fld=(id,l,v,t)=>`<div style="flex:1;min-width:110px"><label style="font-size:11px;font-weight:700">${l}</label><input id="${id}" type="${t||'text'}" value="${esc(v)}" style="margin:2px 0!important"></div>`;
+  return `<div style="font-size:12.5px;color:var(--o-mute);margin:0 2px 10px;line-height:1.7">یہاں بنائی ہوئی دکانیں یوزر کو Sell کرتے وقت نظر آئیں گی۔ Rate % = یونٹ کی قیمت کا کتنا فیصد دکان دے گی (زیادہ سے زیادہ 100)۔ جب تک کوئی دکان نہ بنائیں، یوزر کو 3 ڈیفالٹ دکانیں دکھتی ہیں۔</div>
+  <div class="oc3-card"><h4>➕ نئی دکان / Seller</h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${fld('shN','دکان کا نام','')}${fld('shP','Rate %','100','number')}${fld('shM','Min یونٹس','1','number')}${fld('shT','Pay Time','10-15 min')}</div>
+    <label style="font-size:11px;font-weight:700">دکان کی تصویر</label><input type="file" id="shI" accept="image/*">
+    <button class="oc3-btn" style="margin-top:8px" onclick="ocShopAdd()">✅ دکان بنائیں</button></div>
+  ${list.length?'':`<div class="oc3-card"><div class="oc3-empty" style="padding:8px">ابھی کوئی اپنی دکان نہیں۔</div><button class="oc3-btn ghost" onclick="ocShopSeed()">ڈیفالٹ 3 دکانیں ایڈٹ کے لیے شامل کریں</button></div>`}
+  ${list.map(s=>`<div class="oc3-card" style="${s.on===false?'opacity:.6':''}"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px">${th(s)}<b style="flex:1">${esc(s.name)}</b><span class="oc3-bd ${s.on===false?'rejected':'approved'}">${s.on===false?'OFF':'ON'}</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${fld('shN_'+s.id,'نام',s.name)}${fld('shP_'+s.id,'Rate %',s.pct,'number')}${fld('shM_'+s.id,'Min',s.min||1,'number')}${fld('shT_'+s.id,'Pay Time',s.pay||'')}</div>
+    <label style="font-size:11px;font-weight:700">تصویر تبدیل کریں</label><input type="file" accept="image/*" onchange="ocShopPic('${esc(s.id)}',this)">
+    <div class="oc3-ra"><button class="oc3-btn" onclick="ocShopSave('${esc(s.id)}')">💾 Save</button><button class="oc3-btn ghost" onclick="ocShopToggle('${esc(s.id)}')">${s.on===false?'▶️ ON کریں':'⏸ OFF کریں'}</button><button class="oc3-btn red" onclick="ocShopDel('${esc(s.id)}')">🗑 Delete</button></div></div>`).join('')}`;
+};
+const ocShops=()=>{const r=LS.get('pfb_shops',null);return Array.isArray(r)?r:[];};
+const ocShopNum=(id,d,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(+($(id)?.value)||d)));
+window.ocShopAdd=function(){
+  const name=($('shN')?.value||'').trim();if(!name)return toast('دکان کا نام لکھیں');
+  const f=$('shI')?.files?.[0],save=img=>{const a=ocShops();
+    a.push({id:uid(),name,img:img||'',pct:ocShopNum('shP',100,1,100),min:ocShopNum('shM',1,1,100000),pay:($('shT')?.value||'10-15 min').trim(),on:true});
+    LS.set('pfb_shops',a);logAdminAction('shop_add',name);toast('✅ دکان بن گئی');oc3Refresh();};
+  f?resizeImage(f,500,save):save('');
+};
+window.ocShopSave=function(id){
+  const a=ocShops(),s=a.find(x=>x.id===id);if(!s)return;
+  s.name=($('shN_'+id)?.value||s.name).trim()||s.name;s.pct=ocShopNum('shP_'+id,s.pct,1,100);s.min=ocShopNum('shM_'+id,s.min||1,1,100000);s.pay=($('shT_'+id)?.value||'').trim();
+  LS.set('pfb_shops',a);logAdminAction('shop_edit',s.name);toast('✅ محفوظ');oc3Refresh();
+};
+window.ocShopPic=function(id,inp){
+  const f=inp.files?.[0];if(!f)return;
+  resizeImage(f,500,img=>{const a=ocShops(),s=a.find(x=>x.id===id);if(!s)return;s.img=img;LS.set('pfb_shops',a);toast('✅ تصویر تبدیل');oc3Refresh();});
+};
+window.ocShopToggle=function(id){const a=ocShops(),s=a.find(x=>x.id===id);if(!s)return;s.on=(s.on===false);LS.set('pfb_shops',a);oc3Refresh();};
+window.ocShopDel=function(id){if(!confirm('یہ دکان حذف کریں؟'))return;LS.set('pfb_shops',ocShops().filter(x=>x.id!==id));logAdminAction('shop_del',id);oc3Refresh();};
+window.ocShopSeed=function(){
+  LS.set('pfb_shops',[{name:'Pak Farming Market',pct:100},{name:'Green Valley Traders',pct:98},{name:'Kisan Mandi',pct:96}].map(s=>Object.assign({id:uid(),img:'',min:1,pay:'10-15 min',on:true},s)));
+  oc3Refresh();
+};
+/* ریفرل ٹری: ہر ریفرر کے نیچے اس کے ریفرل کردہ یوزرز اور کمیشن */
+window.ocRefPage=function(base){
+  const users=LS.get('pfb_users',[]),earn=LS.get('pfb_ref_earn',[]);
+  const rows=users.map(u=>({u,kids:users.filter(k=>k.referredBy&&(k.referredBy===u.username||k.referredBy===u.refCode))})).filter(r=>r.kids.length);
+  const by=(rf,fr)=>earn.filter(e=>e.referrer===rf&&e.from===fr).reduce((s,e)=>s+(+e.amount||0),0);
+  return base+`<div class="oc3-card"><h4>🌳 ریفرل ٹری — کس نے کتنوں کو ریفر کیا</h4>`+(rows.length?rows.sort((a,b)=>b.kids.length-a.kids.length).map(r=>{
+    const tot=earn.filter(e=>e.referrer===r.u.username).reduce((s,e)=>s+(+e.amount||0),0);
+    return `<details class="oc3-req"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:13px"><span><b>${esc(r.u.name||r.u.username)}</b><br><small>@${esc(r.u.username)}</small></span><span style="text-align:left"><b>${r.kids.length} یوزرز</b><br><small>${money(tot)}</small></span></summary>
+      ${r.kids.map(k=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid #0001;font-size:12.5px"><span>👤 ${esc(k.name||k.username)} <small>@${esc(k.username)}</small></span><b>${money(by(r.u.username,k.username))}</b></div>`).join('')}</details>`;}).join(''):'<div class="oc3-empty" style="padding:10px">ابھی کوئی ریفرل نہیں</div>')+`</div>`;
+};
+
+/* =====================================================================
+   🚨 Emergency Buyers — سیکرٹ کوڈ + الگ ریکوئسٹ پینل (اونر / ایڈمن)
+   ===================================================================== */
+const ocCodes=()=>{const r=LS.get('pfb_codes',null);return Array.isArray(r)?r:[];};
+window.ocEmgPage=function(){
+  const own=isOwner(),codes=ocCodes(),users=LS.get('pfb_users',[]);
+  const reqs=LS.get('pfb_deposits',[]).filter(d=>d.emg).slice().reverse();
+  const cs=c=>{const k=codes.find(x=>x.code===String(c||'').trim().toUpperCase());
+    return !k?'<span class="oc3-bd rejected">❌ کوڈ غلط</span>':k.used?`<span class="oc3-bd rejected">⚠️ استعمال شدہ (@${esc(k.used)})</span>`:'<span class="oc3-bd approved">✅ کوڈ درست</span>';};
+  return `<div style="font-size:12.5px;color:var(--o-mute);margin:0 2px 10px;line-height:1.7">جس یوزر نے پیسے بھیجے مگر اس کی ریکوئسٹ Pending میں نہیں آئی، اسے ایک سیکرٹ کوڈ دیں۔ یوزر کوڈ + Transaction ID + سکرین شاٹ بھیجے گا تو ریکوئسٹ صرف یہاں آئے گی۔ ہر کوڈ ایک بار ہی استعمال ہوتا ہے۔</div>
+  <div class="oc3-card"><h4>🔐 سیکرٹ کوڈز</h4>
+    ${own?`<div style="display:flex;gap:8px"><input id="ecL" placeholder="کس کے لیے (اختیاری)" style="margin:0!important;flex:1"><button class="oc3-btn" style="flex:none" onclick="ocCodeNew()">➕ نیا کوڈ</button></div>`:'<div class="oc3-empty" style="padding:6px">کوڈ صرف اونر بنا سکتا ہے</div>'}
+    ${codes.length?codes.slice().reverse().map(k=>`<div class="oc3-row" style="box-shadow:none;margin-top:8px"><div class="mid"><b style="font-size:17px;letter-spacing:2px">${esc(k.code)}</b><small>${esc(k.label||'')} · ${esc(k.ts||'')}</small></div><div class="rt"><b>${k.used?'استعمال':'نیا'}</b><small>${k.used?'@'+esc(k.used):'unused'}</small></div>${own?`<button class="oc3-btn red sm" style="flex:none;padding:6px 10px" onclick="ocCodeDel('${esc(k.id)}')">✕</button>`:''}</div>`).join(''):'<div class="oc3-empty" style="padding:8px">ابھی کوئی کوڈ نہیں</div>'}
+  </div>
+  <div class="oc3-card"><h4>🚨 Emergency ریکوئسٹس (${reqs.filter(d=>d.status==='pending').length} pending)</h4>
+  ${reqs.length?reqs.map(d=>{const u=users.find(x=>x.username===d.user);
+    return `<details class="oc3-req"><summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:10px;font-size:13px"><span><b>${esc(u?.name||d.user)}</b><br><small>${esc(u?.phone||'')}</small></span><span style="text-align:left"><b>${money(d.total||0)}</b><br><small>${esc(d.planName||'')} × ${d.qty||1} · ${esc(d.status)}</small></span></summary>
+      <div class="hd"><div><b>${esc(u?.name||d.user)}</b><small>@${esc(d.user)} · ${esc(d.ts||'')}</small></div><span class="oc3-bd ${esc(d.status)}">${esc(d.status)}</span></div>
+      <div style="margin:6px 0">${cs(d.code)}</div>
+      <div style="font-size:13px;line-height:1.9">کوڈ: <b>${esc(d.code||'')}</b><br>Transaction ID: <b>${esc(d.txId||'')}</b><br>پلان: ${esc(d.planName||'')} × ${d.qty||1}</div>
+      ${d.proof?`<button class="oc3-btn ghost full" style="margin-top:10px" onclick="pf1OpenProof('${esc(d.id)}')">📷 سکرین شاٹ کھولیں</button>`:'<div style="font-size:12px;color:#d64545;margin-top:8px">⚠️ سکرین شاٹ نہیں لگایا</div>'}
+      ${d.status==='pending'?`<div class="oc3-ra"><button class="oc3-btn" onclick="ocEmgDecide('${esc(d.id)}','approved')">✅ منظور</button><button class="oc3-btn red" onclick="ocEmgDecide('${esc(d.id)}','rejected')">❌ مسترد</button></div>`:''}</details>`;}).join(''):'<div class="oc3-empty" style="padding:10px">کوئی Emergency ریکوئسٹ نہیں</div>'}</div>`;
+};
+window.ocCodeNew=function(){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<6;i++)c+=A[Math.floor(Math.random()*A.length)];
+  const a=ocCodes();a.push({id:uid(),code:'EB-'+c,label:($('ecL')?.value||'').trim(),ts:nowStr(),used:''});
+  LS.set('pfb_codes',a);logAdminAction('emg_code_new','EB-'+c);toast('✅ نیا کوڈ: EB-'+c);oc3Refresh();
+};
+window.ocCodeDel=function(id){if(!confirm('کوڈ حذف کریں؟'))return;LS.set('pfb_codes',ocCodes().filter(x=>x.id!==id));oc3Refresh();};
+window.ocEmgDecide=function(id,status){
+  const d=LS.get('pfb_deposits',[]).find(x=>x.id===id);
+  if(status==='approved'&&d&&isOwner()){
+    const a=ocCodes(),k=a.find(x=>x.code===String(d.code||'').trim().toUpperCase());
+    if(k&&!k.used){k.used=d.user;k.usedAt=nowStr();LS.set('pfb_codes',a);}
+  }
+  staffDecide('pfb_deposits',id,status);
+};
+
+/* =====================================================================
+   ⏱ سیل سائیکل (اونر): ہر آئٹم / پلان کتنے وقت بعد سیل ہوگا
+   ===================================================================== */
+window.ocCyclePage=function(){
+  const cfg=LS.get('pfb_sellcfg',null)||{};
+  const sel=k=>`<select onchange="ocCycleSet('${esc(k)}',this.value)" style="margin:0!important;width:auto;min-width:130px">${[['','Auto (ڈیفالٹ)'],['daily','روزانہ Daily'],['weekly','ہفتہ وار Weekly'],['monthly','ماہانہ Monthly'],['term','پوری مدت کے بعد']].map(([v,l])=>`<option value="${v}" ${(cfg[k]||'')===v?'selected':''}>${l}</option>`).join('')}</select>`;
+  const row=(k,t,s)=>`<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #0001"><div style="flex:1;min-width:0"><b style="font-size:13px">${esc(t)}</b><div style="font-size:11px;color:var(--o-mute)">${esc(s||'')}</div></div>${sel(k)}</div>`;
+  const main=PLANS.filter(p=>!p.x);
+  return `<div style="font-size:12.5px;color:var(--o-mute);margin:0 2px 10px;line-height:1.7">یہاں ہر چیز کے لیے طے کریں کہ یوزر اسے کس حساب سے سیل کرے گا۔ یوزر کو روزانہ 24 گھنٹے بعد 1 یونٹ (کریڈٹ) ملتا ہے؛ روزانہ = ہر کریڈٹ سیل ہو سکتا ہے، ہفتہ وار = 7، ماہانہ = 30، پوری مدت = پلان کے سارے دن (مثلاً بکری 60 کریڈٹ)۔ Auto میں بچوں/kid والے پلان پوری مدت پر اور باقی روزانہ۔</div>
+  ${main.length?`<div class="oc3-card"><h4>⭐ Main Plans</h4>${main.map(p=>row(p.id,p.name,p.dur+' days')).join('')}</div>`:''}
+  ${liveCats().map(c=>`<div class="oc3-card"><h4>${esc(c.e||'')} ${esc(c.en)}</h4>${(c.items||[]).map(it=>row('c'+it.id,it.en,it.ur)).join('')||'<div class="oc3-empty" style="padding:6px">No items</div>'}</div>`).join('')}`;
+};
+window.ocCycleSet=function(k,v){const c=LS.get('pfb_sellcfg',null)||{};if(v)c[k]=v;else delete c[k];LS.set('pfb_sellcfg',c);logAdminAction('sell_cycle',k+'='+(v||'auto'));toast('✅ محفوظ');};
+
+
+/* =====================================================================
+   PHASE 18 — Certificates، Buy/Sell آئیکنز، Total Balance (یونٹس سمیت)، Referral Link کارڈ،
+   My Farm ہیڈر + Pending، Emergency (یوزر نیم / Emergency ID / رقم / پکچر)، سوشل پاپ اپ
+   سارا ڈیٹا pfb_brand.z18 میں رہتا ہے — SQL میں کوئی تبدیلی نہیں
+   ===================================================================== */
+const Z18=()=>((LS.get('pfb_brand',{})||{}).z18)||{};
+const Z18_T={whatsapp:['WhatsApp','#25D366','<path d="M32 12a20 20 0 0 0-17 30l-3 10 11-3a20 20 0 1 0 9-37z" fill="#fff"/><path d="M25 24c1 7 7 13 15 15l3-4-5-3-2 2c-3-1-6-4-7-7l2-2-3-5z" fill="#25D366"/>'],
+ wachannel:['WhatsApp Channel','#128C7E','<path d="M32 12a20 20 0 0 0-17 30l-3 10 11-3a20 20 0 1 0 9-37z" fill="#fff"/><path d="M25 24c1 7 7 13 15 15l3-4-5-3-2 2c-3-1-6-4-7-7l2-2-3-5z" fill="#128C7E"/>'],
+ facebook:['Facebook','#1877F2','<path d="M36 52V34h6l1-7h-7v-4c0-2 1-3 3-3h4v-6c-1 0-3-1-6-1-6 0-9 4-9 9v5h-6v7h6v18z" fill="#fff"/>'],
+ youtube:['YouTube','#FF0000','<rect x="10" y="18" width="44" height="30" rx="9" fill="#fff"/><path d="M27 26l14 7-14 7z" fill="#f00"/>'],
+ instagram:['Instagram','#D6249F','<rect x="14" y="14" width="36" height="36" rx="10" fill="none" stroke="#fff" stroke-width="4"/><circle cx="32" cy="32" r="8" fill="none" stroke="#fff" stroke-width="4"/><circle cx="43" cy="21" r="2.5" fill="#fff"/>'],
+ tiktok:['TikTok','#111','<path d="M36 14v24a8 8 0 1 1-8-8" fill="none" stroke="#fff" stroke-width="5"/><path d="M36 14c1 6 5 9 10 9" fill="none" stroke="#fff" stroke-width="5"/>'],
+ telegram:['Telegram','#229ED9','<path d="M12 31l38-15-6 32-12-9-6 6-1-9 18-16-22 13z" fill="#fff"/>'],
+ x:['X / Twitter','#111','<path d="M17 17l30 30M47 17L17 47" stroke="#fff" stroke-width="6"/>'],
+ website:['Website','#0f7a3b','<circle cx="32" cy="32" r="17" fill="none" stroke="#fff" stroke-width="4"/><ellipse cx="32" cy="32" rx="7" ry="17" fill="none" stroke="#fff" stroke-width="3"/><path d="M15 32h34" stroke="#fff" stroke-width="3"/>']};
+window.Z18_T=Z18_T;
+const z18Ico=t=>{const d=Z18_T[t]||Z18_T.website;return 'data:image/svg+xml;utf8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${d[1]}"/>${d[2]}</svg>`);};
+window.z18Ico=z18Ico;
+const z18Buy='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><path d="M6 8h6l5 22h20l5-16H14" fill="none" stroke="#0f5a1f" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="38" r="3.5" fill="#0f5a1f"/><circle cx="35" cy="38" r="3.5" fill="#0f5a1f"/></svg>');
+const z18Sell='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="16" fill="#f3c623" stroke="#0f5a1f" stroke-width="3"/><path d="M24 14v20M29 18c-1-2-9-3-9 2 0 6 10 3 10 9 0 5-8 4-10 1" fill="none" stroke="#0f5a1f" stroke-width="3" stroke-linecap="round"/></svg>');
+const z18Css=document.createElement('style');z18Css.textContent=`
+.z17b{display:flex!important;flex-direction:row!important;gap:10px!important;align-items:flex-start}
+.z18ic{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:0;padding:0;font-weight:800;font-size:11px;color:#0f5a1f;cursor:pointer}
+.z18ic i{width:50px;height:50px;border-radius:16px;background:linear-gradient(160deg,#fff,#f6f9d8);box-shadow:0 3px 8px #0003;display:flex;align-items:center;justify-content:center}
+.z18ic img{width:28px;height:28px}
+.z18rl{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid #d9b83a;border-radius:18px;padding:12px 14px;margin:0 0 12px}
+.z18rl .t{flex:1;min-width:0}.z18rl b{display:block;font-size:17px;color:#0f4a1a}.z18rl small{display:block;font-size:11.5px;color:#4b5b45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.z18rl button{background:linear-gradient(180deg,#ffe97a,#f3c623);border:1.5px solid #d9b83a;border-radius:14px;padding:10px 16px;font-weight:800;color:#0f4a1a}
+.z18sub{font-size:11.5px;opacity:.85;margin-top:2px}
+.z18gold{background:linear-gradient(90deg,#b8860b,#f6d86a,#b8860b);color:#3b2a00;font-weight:900;text-align:center;padding:12px 14px;border-radius:14px;margin-bottom:12px;font-size:15px;line-height:1.7;box-shadow:0 3px 10px #b8860b55}
+.z18cert{width:100%;border-radius:14px;margin-bottom:12px;border:2px solid #e3c76a;display:block;box-shadow:0 3px 10px #0002}
+.z18fh{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#f4fbe0,#fff6cc);border:2px solid #d9b83a;border-radius:20px;padding:12px;margin-bottom:12px}
+.z18fp{width:92px;height:92px;flex:none;border-radius:16px;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;font-size:44px;border:1.5px solid #e3c76a}
+.z18fp img{width:100%;height:100%;object-fit:cover}
+.z18fh h2{margin:0 0 4px;font-size:19px;color:#0f4a1a}.z18fh p{margin:0;font-size:12.5px;line-height:1.8;color:#3d4d38;white-space:pre-line}
+.z18pd{background:#fff8d6;border:1.5px solid #e3c76a;border-radius:16px;padding:10px 12px;margin-bottom:10px}
+.z18pd h3{margin:0 0 6px;font-size:14px;color:#7a5a00}.z18pd div.r{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-top:1px dashed #e3c76a}
+.zfm{border:2px solid #d9b83a!important;background:linear-gradient(180deg,#f4fbe0,#fff6cc)!important}
+.zfm .uhead{flex-direction:column;align-items:stretch}.zfm .uemoji{width:100%!important;height:150px!important;border-radius:14px!important}
+.zfm .uemoji img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:14px!important}
+.z18st{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1.5px solid #d9b83a;border-radius:16px;padding:12px 14px;margin:8px 0}
+.z18st span{font-weight:800;font-size:13px;color:#0f4a1a;white-space:nowrap}.z18st b{font-size:14px}
+.z18st input{border:0!important;background:transparent!important;text-align:right;flex:1;min-width:0;margin:0!important;padding:0!important;font-weight:800;font-size:15px;outline:none}
+.z18up{display:block;text-align:center;border:2px dashed #7fb23a;border-radius:18px;background:#f8fcef;padding:26px 10px;margin:10px 0;cursor:pointer}
+.z18up i{display:block;font-style:normal;font-size:34px;color:#0f5a1f}.z18up b{display:block;font-size:19px;color:#0f4a1a}.z18up small{color:#6b7a62}
+#z18pop{position:fixed;inset:0;z-index:99999;background:#0007;display:flex;align-items:center;justify-content:center;padding:16px}
+#z18pop .c{background:#fffef2;border:1.5px solid #d9b83a;border-radius:26px;width:100%;max-width:420px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden}
+#z18pop .h{display:flex;justify-content:space-between;align-items:center;background:#eaf5d3;padding:14px 16px;font-weight:900;letter-spacing:1px;color:#1f4a1f;font-size:14px}
+#z18pop .h button{width:42px;height:42px;border-radius:50%;border:3px solid #b8860b;background:#fff;font-size:20px;font-weight:900;color:#0f4a1a}
+#z18pop .b{padding:16px;overflow-y:auto;text-align:center}
+#z18pop .b h3{margin:6px 0;font-size:20px;color:#1f4a1f}#z18pop .b p{font-size:13.5px;line-height:1.9;color:#4b5b45;margin:4px 0 12px;white-space:pre-line}
+.z18lk{display:flex;align-items:center;gap:12px;width:100%;background:linear-gradient(180deg,#1b8a45,#12703a);color:#fff;border:0;border-radius:16px;padding:10px 14px;margin-top:10px;font-weight:800;font-size:15px;text-decoration:none;box-shadow:0 3px 0 #0b4d27}
+.z18lk img{width:38px;height:38px;border-radius:10px;flex:none}.z18lk:nth-child(even){background:linear-gradient(180deg,#f1f9dc,#e3f2bd);color:#0f4a1a;box-shadow:0 3px 0 #b7cf86}
+`;document.head.appendChild(z18Css);
+
+/* ---- Certificates ---- */
+function pCerts(){
+  if(!need())return;
+  const z=Z18(),im=z.certs||[];
+  view('Certificates','home',`<div class="page-title">🏅 Certificates</div>
+    <div class="z18gold">${esc(z.certText||'ہمارے سرٹیفکیٹس')}</div>
+    ${im.length?im.map(s=>`<img class="z18cert" src="${s}" onclick="showPic(this.src)">`).join(''):'<div class="zempty">ابھی کوئی سرٹیفکیٹ نہیں لگایا گیا</div>'}
+    <div style="height:20px"></div>`);
+}
+const __r18=render;
+render=function(){
+  parseHash();
+  if(route==='/certs'){timers.forEach(clearInterval);timers=[];pCerts();return;}
+  __r18();
+};
+
+/* ---- ہوم ---- */
+const unitVal18=u=>unitBalances(u).reduce((s,x)=>s+x.n*(+x.p.daily||0),0);
+const __h18=pHome;
+pHome=function(){
+  __h18();
+  const u=currentUser(),pc=$('pageContent');if(!u||!pc)return;
+  const b=pc.querySelector('.z17b');
+  if(b)b.innerHTML=`<button class="z18ic" onclick="go('/plans')"><i><img src="${z18Buy}" alt=""></i>Buy</button><button class="z18ic" onclick="go('/myfarming')"><i><img src="${z18Sell}" alt=""></i>Sell</button>`;
+  const n=pc.querySelector('.zbal .zn');
+  if(n){const uv=unitVal18(u),w=+u.balance||0;n.innerHTML=money(w+uv)+(uv?`<div class="z18sub">Wallet ${money(w)} + Units ${money(uv)}</div>`:'');}
+  const zr=pc.querySelector('.zref');
+  if(zr&&!pc.querySelector('.z18rl'))zr.insertAdjacentHTML('afterend',`<div class="z18rl"><span style="font-size:26px">👥</span><div class="t"><b>Referral Link</b><small>${esc(refLink())}</small></div><button onclick="refCopyText(refLink())">📋 Copy</button></div>`);
+  const g=pc.querySelector('.zgrid');
+  if(g&&!g.querySelector('.z18cq'))g.insertAdjacentHTML('beforeend',`<div class="zq z18cq" onclick="go('/certs')"><span>🏅</span>Certificates</div>`);
+};
+
+/* ---- My Farm: ہیڈر + Pending ---- */
+const __mf18=pMyFarming;
+pMyFarming=function(){
+  __mf18();
+  const u=currentUser(),pc=$('pageContent');if(!u||!pc)return;
+  const z=Z18(),br=LS.get('pfb_brand',{})||{},pic=z.farmPic||br.logo||'';
+  const deps=LS.get('pfb_deposits',[]).filter(d=>d.user===u.username&&d.status==='pending');
+  const wds=LS.get('pfb_withdrawals',[]).filter(w=>w.user===u.username&&w.status==='pending');
+  const box=(t,rows)=>`<div class="z18pd"><h3>${t} (${rows.length})</h3>${rows.length?rows.map(r=>`<div class="r"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join(''):'<div style="font-size:12px;color:#7a6a40">کوئی نہیں</div>'}</div>`;
+  const t=pc.querySelector('.page-title');if(t)t.remove();
+  pc.insertAdjacentHTML('afterbegin',`<div class="z18fh"><div class="z18fp">${pic?`<img src="${pic}" alt="">`:'🚜'}</div><div><h2>${esc(z.farmHead||'Your Farm is Growing')}</h2><p>${esc(z.farmText||'')}</p></div></div>
+    ${box('⏳ Pending Products',deps.map(d=>[(d.planName||'Product')+' × '+(d.qty||1),money(d.total||0)]))}
+    ${box('🏧 Withdraw Pending',wds.map(w=>[w.kind==='unitsell'?((w.qty||'')+' units · Sell'):'Withdraw',money(w.amount||0)]))}`);
+};
+
+/* ---- Emergency: یوزر نیم، Emergency ID، رقم، پکچر ---- */
+emgSheet=function(){
+  const u=currentUser();if(!u)return;
+  sheet(`<h2>🚨 Emergency</h2>
+    <div class="z18st"><span>👤 Username</span><b>@${esc(u.username)}</b></div>
+    <div class="z18st"><span>🆔 Emergency ID</span><input id="emC" placeholder="Enter Emergency ID" autocomplete="off" style="text-transform:uppercase"></div>
+    <div class="z18st"><span>💰 Amount Sent</span><input id="emA" type="number" min="1" placeholder="PKR"></div>
+    <label class="z18up" for="emF"><i>⇧</i><b>Upload receipt</b><small id="emN">No file chosen</small></label>
+    <input id="emF" type="file" accept="image/*" hidden onchange="document.getElementById('emN').textContent=this.files[0]?this.files[0].name:'No file chosen'">
+    <button class="btn-primary" onclick="emgSubmit()">Submit Request →</button>
+    <p class="zs-note">ریکوئسٹ سیدھی اونر کے Emergency پینل میں جاتی ہے۔ کوڈ ایک ہی بار چلتا ہے۔</p>`);
+};
+emgSubmit=function(){
+  const u=currentUser(),code=($('emC')?.value||'').trim().toUpperCase(),amt=Math.round(+$('emA')?.value||0),f=$('emF')?.files?.[0];
+  if(!u)return;
+  if(code.length<4)return toast('Emergency ID لکھیں');
+  if(amt<1)return toast('بھیجی ہوئی رقم لکھیں');
+  if(!f)return toast('رسید کی پکچر لگائیں');
+  const ps=PLANS.filter(p=>+p.price>0).sort((a,b)=>b.price-a.price);
+  let p=ps.find(x=>+x.price===amt),q=1;
+  if(!p){p=ps.find(x=>amt%x.price===0&&amt/x.price<=50);if(p)q=amt/p.price;}
+  if(!p)return toast('یہ رقم کسی پلان کی قیمت سے میل نہیں کھاتی — ایڈمن سے رابطہ کریں');
+  resizeImage(f,900,img=>{
+    addDeposit(u.username,{planId:p.id,planName:p.name,qty:q,total:amt,method:'Emergency',txId:code,proof:img,emg:true,code});
+    notify(u.username,'🚨 آپ کی Emergency ریکوئسٹ ایڈمن کو بھیج دی گئی۔');
+    closeModal();toast('✅ Emergency request بھیج دی گئی');render();
+  });
+};
+
+/* ---- سوشل پاپ اپ: ہر پیج بدلنے پر + ہر N منٹ بعد؛ ایڈمن کنٹرول ---- */
+let z18Last=0;
+function z18Pop(force){
+  if(window.PF_APP==='owner')return;
+  const z=Z18(),pp=z.pop||{},L=(z.social||[]).filter(x=>x&&x.on!==false&&x.url);
+  if(!force&&pp.on===false)return;
+  if(!currentUser()||!L.length||document.getElementById('z18pop')||document.getElementById('modal'))return;
+  if(!force&&Date.now()-z18Last<8000)return;
+  if(route==='/'||route==='/admin')return;
+  z18Last=Date.now();
+  const m=document.createElement('div');m.id='z18pop';
+  m.onclick=e=>{if(e.target===m)m.remove();};
+  m.innerHTML=`<div class="c"><div class="h"><span>PAK FARMING</span><button onclick="document.getElementById('z18pop').remove()">✕</button></div>
+    <div class="b"><img src="${z18Ico(L[0].type)}" style="width:70px;height:70px;border-radius:18px"><h3>${esc(pp.title||'Join Our Family')}</h3><p>${esc(pp.text||'ہمارے چینلز اور گروپس لازمی جوائن کریں تاکہ ضروری اپڈیٹس آپ تک پہنچیں۔')}</p>
+    ${L.map(x=>`<a class="z18lk" href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${x.img||z18Ico(x.type)}" alt=""><span style="flex:1;text-align:left">${esc(x.name||(Z18_T[x.type]||[''])[0])}</span></a>`).join('')}</div></div>`;
+  document.body.appendChild(m);
+}
+window.z18Pop=z18Pop;
+window.addEventListener('hashchange',()=>setTimeout(()=>z18Pop(false),600));
+setTimeout(()=>z18Pop(false),1500);
+setInterval(()=>{const pq=Z18().pop||{},mn=(pq.min==null||pq.min==="")?3:+pq.min;if(mn>0&&Date.now()-z18Last>=mn*60000)z18Pop(false);},10000);
+
+/* ---- PHASE 18b: Emergency = ایڈمن/CEO/مینیجر سے رابطہ (لاگ ان کے بغیر بھی) + فرنٹ پیج/لاگ ان/رجسٹر میں بٹن ---- */
+const emgBtn18='<button type="button" class="f-btn z18emg" style="background:linear-gradient(180deg,#e0483a,#b82a1e);color:#fff;margin-top:10px;width:100%;border:0;border-radius:16px;padding:13px;font-weight:900;font-size:15px" onclick="emgSheet()">🚨 Emergency — ایمرجنسی</button>';
+const emgForm18=u=>`<hr style="border:0;border-top:1px dashed #d9b83a;margin:14px 0">
+    <div style="font-size:12.5px;line-height:1.8;margin-bottom:6px">ایڈمن نے ایمرجنسی آئی ڈی دی ہو تو یہاں بھیجیں:</div>
+    <div class="z18st"><span>👤 Username</span><b>@${esc(u.username)}</b></div>
+    <div class="z18st"><span>🆔 Emergency ID</span><input id="emC" placeholder="Enter Emergency ID" autocomplete="off" style="text-transform:uppercase"></div>
+    <div class="z18st"><span>💰 Amount Sent</span><input id="emA" type="number" min="1" placeholder="PKR"></div>
+    <label class="z18up" for="emF"><i>⇧</i><b>Upload receipt</b><small id="emN">No file chosen</small></label>
+    <input id="emF" type="file" accept="image/*" hidden onchange="document.getElementById('emN').textContent=this.files[0]?this.files[0].name:'No file chosen'">
+    <button class="btn-primary" onclick="emgSubmit()">Submit Request →</button>`;
+emgSheet=function(){
+  const u=currentUser(),cs=getContacts()||[];
+  sheet(`<h2>🚨 Emergency</h2>
+    <p style="font-size:13px;line-height:1.9;margin:0 0 8px">ویب سائٹ نہ چل رہی ہو یا آپ کی آئی ڈی/ریکوئسٹ میں مسئلہ ہو تو نیچے سے ایڈمن، CEO یا مینیجر کو واٹس ایپ کریں۔ اپنا یوزر نیم، رقم اور رسید کا اسکرین شاٹ ساتھ بھیجیں۔ ایڈمن آپ کی نئی آئی ڈی خود بنا دے گا۔</p>
+    ${cs.map(c=>`<a class="z18lk" style="background:linear-gradient(180deg,#25D366,#128C7E)" href="${esc(waLink(c.phone))}" target="_blank" rel="noopener"><img src="${z18Ico('whatsapp')}" alt=""><span style="flex:1;text-align:left">${esc(c.name)}<small style="display:block;opacity:.85;font-size:11px">${esc(c.role||'')} · ${esc(c.phone)}</small></span></a>`).join('')||'<div class="zempty">ابھی کوئی رابطہ نمبر نہیں</div>'}
+    ${u?emgForm18(u):''}`);
+};
+const __pF18=pFront;
+pFront=function(){
+  __pF18();
+  const lb=document.querySelector('.f-btn.log');
+  if(lb&&!document.querySelector('.z18emg'))lb.insertAdjacentHTML('afterend',emgBtn18);
+};
+const __oa18=openAuth;
+openAuth=function(m){
+  __oa18(m);
+  const s=document.querySelector('#modal .sheet');
+  if(s)s.insertAdjacentHTML('beforeend',emgBtn18);
+};
+
+/* ---- PHASE 18c: My Farm — 24 گھنٹے کی پٹی + یونٹس کی پٹی (ادھوری = سرخ، مکمل = ہری) + Ready to Sell ---- */
+const __mf19=pMyFarming;
+pMyFarming=function(){
+  __mf19();
+  const u=currentUser(),pc=$('pageContent');if(!u||!pc)return;
+  const ready=[];
+  document.querySelectorAll('[id^="ubtn-"]').forEach(btn=>{
+    const pid=btn.id.slice(5),g=sellGate(u,pid);if(!g.p)return;
+    const card=btn.closest('.unit-card'),zi=card&&card.querySelector('.zcr-b i'),hs=card&&card.querySelector('.zcr-h span');
+    if(zi)zi.style.background=g.ok?'linear-gradient(90deg,#1f9d4a,#58d36f)':'linear-gradient(90deg,#d93a2f,#f0663b)';
+    if(hs)hs.textContent=unitInfo(g.p).e+' '+g.p.name+' — Units';
+    if(g.ok)ready.push([g.p,g.have]);
+  });
+  if(ready.length){
+    const last=[...pc.querySelectorAll('.z18pd')].pop();
+    const h=`<div class="z18pd" style="background:#e8f8e8;border-color:#58b50f"><h3 style="color:#0f5a1f">✅ Ready to Sell</h3>${ready.map(([p,n])=>`<div class="r" style="align-items:center"><span>${esc(p.name)} · ${n} units</span><button class="btn-primary" style="padding:6px 14px;font-size:12px;width:auto" onclick="sellSheet('${esc(p.id)}')">Sell</button></div>`).join('')}</div>`;
+    if(last)last.insertAdjacentHTML('afterend',h);else pc.insertAdjacentHTML('afterbegin',h);
+  }
+};
+
+/* =====================================================================
+   PHASE 18 — اونر: Certificates، سوشل لنکس + پاپ اپ، My Farm ہیڈر
+   ===================================================================== */
+const zSave18=fn=>{const b=LS.get('pfb_brand',{})||{};b.z18=b.z18||{};fn(b.z18);LS.set('pfb_brand',b);};
+window.ocZ18Page=function(){
+  const z=Z18(),pp=z.pop||{},L=z.social||[],C=z.certs||[];
+  const inp='style="margin:0 0 8px!important;width:100%"';
+  return `<div class="oc3-card"><h4>🏅 Certificates</h4>
+    <label style="font-size:12px">گولڈن پٹی کا ٹیکسٹ</label><input id="z_ct" ${inp} value="${esc(z.certText||'')}" placeholder="مثلاً: ہمارے سرٹیفکیٹس">
+    <button class="oc3-btn" onclick="z18Txt('certText','z_ct')">💾 محفوظ</button>
+    <label style="font-size:12px;display:block;margin-top:12px">سرٹیفکیٹ کی پکچرز (ایک سے زیادہ)</label>
+    <input type="file" accept="image/*" multiple onchange="z18Certs(this)" ${inp}>
+    <div style="display:flex;flex-wrap:wrap;gap:8px">${C.map((s,i)=>`<div style="position:relative"><img src="${s}" style="width:90px;height:90px;object-fit:cover;border-radius:10px"><button class="oc3-btn red" style="position:absolute;top:2px;right:2px;padding:2px 8px;flex:none" onclick="z18DelCert(${i})">✕</button></div>`).join('')||'<small>کوئی پکچر نہیں</small>'}</div></div>
+
+  <div class="oc3-card"><h4>📣 سوشل پاپ اپ</h4>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="z_pon" ${pp.on===false?'':'checked'} style="margin:0!important;width:auto"> پاپ اپ چالو</label>
+    <label style="font-size:12px;margin-top:8px;display:block">ہر کتنے منٹ بعد (0 = صرف پیج بدلنے پر)</label><input id="z_pm" type="number" min="0" ${inp} value="${pp.min==null?3:pp.min}">
+    <label style="font-size:12px">عنوان</label><input id="z_pt" ${inp} value="${esc(pp.title||'')}" placeholder="Join Our Family">
+    <label style="font-size:12px">تحریر</label><textarea id="z_px" ${inp} rows="3" placeholder="ہمارے چینلز اور گروپس لازمی جوائن کریں">${esc(pp.text||'')}</textarea>
+    <button class="oc3-btn" onclick="z18Pops()">💾 محفوظ</button></div>
+
+  <div class="oc3-card"><h4>🔗 سوشل لنکس (پاپ اپ میں دکھیں گے)</h4>
+    <select id="z_lt" ${inp}>${Object.keys(Z18_T).map(k=>`<option value="${k}">${Z18_T[k][0]}</option>`).join('')}</select>
+    <input id="z_ln" ${inp} placeholder="نام (اختیاری)"><input id="z_lu" ${inp} placeholder="https://...">
+    <button class="oc3-btn" onclick="z18AddLink()">➕ شامل کریں</button>
+    ${L.map((x,i)=>`<div class="oc3-row" style="box-shadow:none;margin-top:8px;display:flex;align-items:center;gap:10px"><img src="${x.img||z18Ico(x.type)}" style="width:38px;height:38px;border-radius:10px"><div class="mid" style="flex:1;min-width:0"><b style="font-size:13px">${esc(x.name||Z18_T[x.type][0])}</b><small style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.url)}</small></div>
+      <button class="oc3-btn ghost" style="flex:none;padding:6px 10px" onclick="z18LinkTgl(${i})">${x.on===false?'بند':'چالو'}</button><button class="oc3-btn red" style="flex:none;padding:6px 10px" onclick="z18LinkDel(${i})">✕</button></div>`).join('')}
+  </div>
+
+  <div class="oc3-card"><h4>🚜 My Farm ہیڈر</h4>
+    <label style="font-size:12px">عنوان</label><input id="z_fh" ${inp} value="${esc(z.farmHead||'')}" placeholder="Your Farm is Growing">
+    <label style="font-size:12px">نیچے کی تحریر / سکرپٹ</label><textarea id="z_ft" ${inp} rows="3">${esc(z.farmText||'')}</textarea>
+    <label style="font-size:12px">چھوٹے کارڈ کی پکچر (خالی = لوگو)</label><input type="file" accept="image/*" onchange="z18FarmPic(this)" ${inp}>
+    ${z.farmPic?`<img src="${z.farmPic}" style="width:80px;height:80px;border-radius:12px;object-fit:cover">`:''}
+    <button class="oc3-btn" onclick="z18Farm()">💾 محفوظ</button></div>`;
+};
+window.z18Txt=(k,id)=>{zSave18(z=>{z[k]=$(id).value.trim();});toast('✅ محفوظ');};
+window.z18Certs=inp=>{const fs=[...inp.files];if(!fs.length)return;let n=0;const out=[];fs.forEach(f=>resizeImage(f,1000,d=>{out.push(d);if(++n===fs.length){zSave18(z=>{z.certs=(z.certs||[]).concat(out);});toast('✅ اپلوڈ ہو گئیں');oc3Refresh();}}));};
+window.z18DelCert=i=>{zSave18(z=>{(z.certs||[]).splice(i,1);});oc3Refresh();};
+window.z18Pops=()=>{zSave18(z=>{z.pop={on:$('z_pon').checked,min:Math.max(0,Math.round(+$('z_pm').value||0)),title:$('z_pt').value.trim(),text:$('z_px').value.trim()};});toast('✅ محفوظ');};
+window.z18AddLink=()=>{const url=($('z_lu').value||'').trim();if(!/^https?:\/\//i.test(url))return toast('پورا لنک لکھیں (https://...)');zSave18(z=>{z.social=(z.social||[]).concat([{type:$('z_lt').value,name:$('z_ln').value.trim(),url,on:true}]);});toast('✅ شامل');oc3Refresh();};
+window.z18LinkTgl=i=>{zSave18(z=>{const x=z.social[i];if(x)x.on=(x.on===false);});oc3Refresh();};
+window.z18LinkDel=i=>{zSave18(z=>{z.social.splice(i,1);});oc3Refresh();};
+window.z18FarmPic=inp=>{const f=inp.files[0];if(!f)return;resizeImage(f,500,d=>{zSave18(z=>{z.farmPic=d;});oc3Refresh();});};
+window.z18Farm=()=>{zSave18(z=>{z.farmHead=$('z_fh').value.trim();z.farmText=$('z_ft').value.trim();});toast('✅ محفوظ');};
+
 /* ================= OWNER FILE BOOT — این فائل صرف اونر/ایڈمن پینل ہے ================= */
 window.USER_APP_URL = 'index.html';
 render = function(){
@@ -4002,7 +4451,7 @@ const p1Pay = () => { const v = LS.get('pfb_p1_pay', null); return Array.isArray
 function p1Sync(){
   for(let i=PLANS.length-1;i>=0;i--) if(PLANS[i].p1) PLANS.splice(i,1);
   p1Plans().forEach(p=>PLANS.push({id:p.id, p1:1, cat:'p1', name:p.n, emoji:p.e, price:+p.price||0, daily:+p.daily||0,
-    dur:+p.days||0, desc:p.out||'', product:!(+p.days>0), refAmt:+p.refAmt||0, refLabel:p.ref||''}));
+    dur:+p.days||0, iv:(+p.iv>0?+p.iv:24), desc:p.out||'', product:!(+p.days>0), refAmt:+p.refAmt||0, refLabel:p.ref||''}));
 }
 p1Sync();
 
@@ -4069,7 +4518,7 @@ const pfF = (id,l,v,t,x) => `<div class="oc3-f"><label>${l}</label><input id="pp
 window.pf1EditPlan = function(id){
   const list = p1Plans();
   PF1_EDIT = id ? JSON.parse(JSON.stringify(list.find(p=>p.id===id)||{})) :
-    {id:'p1_'+uid(), n:'', e:'🐄', price:0, out:'', ref:'', refAmt:0, days:365, daily:0, tag:'', unit:'', delivery:'', note:'', img:'', on:true, _new:1};
+    {id:'p1_'+uid(), n:'', e:'🐄', price:0, out:'', ref:'', refAmt:0, days:365, iv:24, daily:0, tag:'', unit:'', delivery:'', note:'', img:'', on:true, _new:1};
   const p = PF1_EDIT;
   oc3Modal(`<div class="oc3-mh"><h3>${p._new?'➕ نیا پلان':'✏️ پلان ایڈٹ'}</h3><button class="oc3-x" onclick="oc3Close()">✕</button></div><div class="oc3-mb">
     <div class="oc3-f"><label>💬 کمنٹ (تصویر کے اوپر یوزر کو نظر آئے گا)</label><textarea id="pp_note" dir="rtl" rows="3" style="width:100%;border:1px solid #cfd8cf;border-radius:12px;padding:10px;font:inherit" placeholder="مثلاً: 540 روپے کا پلان — 365 دن تک روزانہ ایک انڈا">${pfE(p.note)}</textarea></div>
@@ -4077,9 +4526,9 @@ window.pf1EditPlan = function(id){
       ${pfF('n','پلان کا نام',p.n)}${pfF('e','ایموجی (اگر تصویر نہ ہو)',p.e)}
       ${pfF('price','قیمت (Rs)',p.price,'number','min="0"')}${pfF('out','Output / Unit متن (مثلاً 1 egg/day)',p.out)}
       ${pfF('days','پلان کے دن (0 = گھی/چارہ جیسی پروڈکٹ)',p.days,'number','min="0"')}${pfF('daily','روزانہ کمائی فی یونٹ (Rs) — My Farm میں',p.daily,'number','min="0"')}
-      ${pfF('ref','ریفرل متن (مثلاً +2 eggs / Rs. 500)',p.ref)}${pfF('refAmt','ریفرل انعام فی یونٹ (Rs بیلنس میں)',p.refAmt,'number','min="0"')}
+      ${pfF('ref','ریفرل متن (مثلاً +2 eggs / Rs. 500)',p.ref)}${pfF('refAmt','پرانا نقد ریفرل انعام (اب استعمال نہیں — ریفرل انعام یونٹس کی شکل میں خودکار ہے)',p.refAmt,'number','min="0"')}
       ${pfF('tag','ٹیگ (اختیاری، مثلاً Pure)',p.tag)}${pfF('unit','یونٹ نام (kg / bundle — اختیاری)',p.unit)}
-      ${pfF('delivery','ڈیلیوری متن (صرف پروڈکٹ)',p.delivery)}
+      ${pfF('delivery','ڈیلیوری متن (صرف پروڈکٹ)',p.delivery)}${pfF('iv','⏱️ کمائی کتنے گھنٹے بعد ملے (24 = روزانہ، 336 = دو ہفتے)',p.iv||24,'number','min="1"')}
       <div class="oc3-f"><label>حالت</label><select id="pp_on"><option value="1" ${p.on!==false?'selected':''}>ON — یوزر کو نظر آئے</option><option value="0" ${p.on===false?'selected':''}>OFF — چھپا دیں</option></select></div>
     </div>
     <div class="oc3-f"><label>🖼️ پلان کی تصویر</label>
@@ -4096,7 +4545,7 @@ window.pf1PlanImgDel = function(){ PF1_EDIT.img=''; $('pp_prev').innerHTML='<sma
 window.pf1SavePlan = function(){
   const p = PF1_EDIT, g = k => ($('pp_'+k).value||'').trim();
   p.n=g('n'); p.e=g('e')||'🐄'; p.price=+g('price')||0; p.out=g('out'); p.days=Math.max(0,+g('days')||0); p.daily=Math.max(0,+g('daily')||0);
-  p.ref=g('ref'); p.refAmt=Math.max(0,+g('refAmt')||0); p.tag=g('tag'); p.unit=g('unit'); p.delivery=g('delivery');
+  p.iv=Math.max(1,+g('iv')||24); p.ref=g('ref'); p.refAmt=Math.max(0,+g('refAmt')||0); p.tag=g('tag'); p.unit=g('unit'); p.delivery=g('delivery');
   p.note=($('pp_note').value||'').trim(); p.on=$('pp_on').value==='1';
   if(!p.n) return toast('پلان کا نام لکھیں'); if(p.price<=0) return toast('قیمت لکھیں');
   const isNew=p._new; delete p._new;
@@ -4194,7 +4643,82 @@ if(window.PFC && PFC.on){
 }
 
 
+/* ===== پن سسٹم + تصویریں (Phase 9): اونر کی بنائی ہوئی کیٹیگریز پر چلتا ہے؛ pfb_pins میں 'cat:ID' اور آئٹم ID محفوظ ہوتے ہیں ===== */
+function liveCats(){
+  const c=LS.get('pfb_custom_cats',null);
+  if(Array.isArray(c)&&c.length) return c;
+  return CAT12.map(k=>({id:String(k.id),en:k.en,ur:k.ur,e:k.e,pic:CAT_IMGS[k.id]||'',
+    items:k.items.map(it=>({id:it.id,en:it.en,ur:it.ur,pic:itemPic(it)||'',variants:[]}))}));
+}
+function liveItem(id){
+  for(const c of liveCats()){ const it=(c.items||[]).find(x=>String(x.id)===String(id)); if(it) return Object.assign({},it,{cid:c.id}); }
+  return null;
+}
+function liveCatPic(c){ return (c&&c.pic)||((c&&/^\d+$/.test(String(c.id)))?(CAT_IMGS[+c.id]||''):''); }
+function liveItemPic(it,c){ return (it&&it.pic)||((catOv()[it&&it.id]||{}).pic)||liveCatPic(c); }
+function picBox(src,emoji,h,fs,extra){
+  if(src) return `<img src="${esc(src)}" alt="" loading="lazy" style="width:100%;height:${h}px;object-fit:cover;${extra||''}">`;
+  return `<div style="height:${h}px;display:flex;align-items:center;justify-content:center;font-size:${fs}px;background:linear-gradient(135deg,#e6f4ea,#cfe9d6);${extra||''}">${esc(emoji||'🌱')}</div>`;
+}
+/* پلان/یونٹ کی تصویر: پلان کی اپنی → ویریئنٹ کی → آئٹم کی → کیٹیگری کی۔ نہ ہو تو '' (تب ایموجی دکھتا ہے) */
+function planPic(p){
+  if(!p) return '';
+  if(p.img) return p.img;
+  if(p.p1){ const q=p1Plans().find(x=>x.id===p.id); return (q&&q.img)||''; }
+  for(const c of liveCats()) for(const it of (c.items||[])) for(const v of (it.variants||[])) if(('c'+it.id+'_'+v.key)===p.id) return v.pic||liveItemPic(it,c)||'';
+  return '';
+}
+function planIcon(p,s,r){ const src=planPic(p); s=s||24; r=(r==null)?8:r;
+  return src?`<img src="${esc(src)}" alt="" style="width:${s}px;height:${s}px;object-fit:cover;border-radius:${r}px;vertical-align:middle">`:esc((p&&p.emoji)||'🌱'); }
+function pinnedCatIds(){
+  const p=pins(), all=liveCats().map(c=>String(c.id));
+  if(!p.includes('cat:init')) return all.slice(0,6);
+  return p.filter(x=>String(x).indexOf('cat:')===0&&x!=='cat:init').map(x=>String(x).slice(4)).filter(id=>all.includes(id));
+}
+function pinnedItems(){ return pins().filter(x=>String(x).indexOf('cat:')!==0).map(liveItem).filter(Boolean); }
+function sortedCats(){
+  const pin=pinnedCatIds(), cs=liveCats(), pos=id=>pin.indexOf(String(id));
+  return cs.map((c,i)=>({c,i})).sort((a,b)=>{const pa=pos(a.c.id),pb=pos(b.c.id);if(pa>-1&&pb>-1)return pa-pb;if(pa>-1)return -1;if(pb>-1)return 1;return a.i-b.i;}).map(x=>x.c);
+}
+function homeCatTile(c){
+  return `<div onclick="go('/cat?c=${esc(c.id)}')" style="flex:0 0 92px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;text-align:center">${picBox(liveCatPic(c),c.e,62,28)}<div style="padding:6px 4px 8px"><b style="font-size:11px;display:block;line-height:1.2">${esc(String(c.en||'').split(' ')[0])}</b><small style="font-size:9px;color:var(--muted)">${esc(String(c.ur||'').split(' ')[0])}</small></div></div>`;
+}
+function lItemCard(it,w){
+  const c=liveCats().find(x=>String(x.id)===String(it.cid))||{};
+  return `<div onclick="go('/item?i=${esc(it.id)}&c=${esc(it.cid)}')" style="flex:0 0 ${w};background:#fff;border-radius:14px;box-shadow:var(--shadow);cursor:pointer;overflow:hidden">${picBox(liveItemPic(it,c),c.e,72,36,'border-radius:12px 12px 0 0')}<div style="padding:8px 6px;font-size:12px;font-weight:700;text-align:center;line-height:1.3">${esc(it.en)}<br><small style="font-weight:500;color:var(--muted)">${esc(it.ur||'')}</small></div></div>`;
+}
+const catPins=()=>pinnedCatIds();
+const __h6=pHome;
+pHome=function(){__h6();const cg=document.querySelector('.cat-grid');if(!cg)return;
+ const cs=liveCats(),list=pinnedCatIds().map(id=>cs.find(c=>String(c.id)===id)).filter(Boolean);
+ cg.innerHTML=list.map(homeCatTile).join('')+`<div onclick="go('/cats')" style="flex:0 0 72px;background:var(--green-light);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)"><span style="font-size:22px">＋</span><b style="font-size:11px;color:var(--green-dark)">See All</b></div>`;};
 
+/* ===== اونر: Pin Manager صفحہ ===== */
+window.pinCat=function(id){let p=pins().slice();if(!p.includes('cat:init')){p.push('cat:init');catPins().forEach(x=>p.push('cat:'+x));}
+ const k='cat:'+id;if(p.includes(k))p=p.filter(x=>x!==k);else{const i=p.indexOf('cat:init');p.splice(i+1,0,k);}LS.set('pfb_pins',p);oc3Refresh();};
+window.pinItem=function(id){let p=pins().slice();p=p.includes(id)?p.filter(x=>x!==id):[id].concat(p);LS.set('pfb_pins',p);oc3Refresh();};
+window.pinOpenCat=function(id){window.__pinOpen=(String(window.__pinOpen)===String(id))?null:id;oc3Refresh();};
+window.oc3PinPage=function(){const cats=liveCats(),cp=catPins(),ip=pins();
+ const btn=(on,fn)=>`<button class="oc3-btn ${on?'':'ghost'}" style="padding:6px 12px;font-size:12px;flex:none" onclick="${fn}">${on?'📌 پن ہے':'پن کریں'}</button>`;
+ const th=(src,e)=>`<div style="width:44px;height:44px;border-radius:10px;overflow:hidden;background:#e6f4ea;display:flex;align-items:center;justify-content:center;flex:none;font-size:22px">${src?`<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover">`:esc(e||'🌱')}</div>`;
+ return `<div style="font-size:12.5px;color:var(--o-mute);margin:0 2px 10px;line-height:1.7">جو کیٹیگری پن ہوگی وہ یوزر کے ہوم، پلانز پیج اور کیٹیگریز کے صفحے پر سب سے اوپر آئے گی (جس ترتیب سے پن کریں)۔ کسی کیٹیگری کو دبا کر اس کے اندر کے آئٹمز بھی پن کر سکتے ہیں (فیچرڈ)۔ آپ کی اپنی بنائی ہوئی کیٹیگریز بھی یہاں شامل ہیں۔</div>`+
+ cats.map(c=>{const open=String(window.__pinOpen)===String(c.id);
+  return `<div class="oc3-row" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:10px">${th(liveCatPic(c),c.e)}<div class="mid" onclick="pinOpenCat('${esc(c.id)}')" style="cursor:pointer;flex:1"><b>${esc(c.en)}</b><small>${esc(c.ur||'')} · ${(c.items||[]).length} items ${open?'▲':'▼'}</small></div>${btn(cp.includes(String(c.id)),`pinCat('${esc(c.id)}')`)}</div>
+  ${open?((c.items||[]).length?(c.items||[]).map(it=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #0001">${th(liveItemPic(it,c),c.e)}<div class="mid" style="flex:1"><b style="font-size:13px">${esc(it.en)}</b><small>${esc(it.ur||'')}</small></div>${btn(ip.includes(it.id),`pinItem('${esc(it.id)}')`)}</div>`).join(''):'<small style="opacity:.7">اس کیٹیگری میں ابھی کوئی آئٹم نہیں</small>'):''}</div>`;}).join('');};
+
+/* ===== My Farming: اوپر کل روزانہ آمدنی کا باکس + ہر یونٹ پر آئٹم کی تصویر ===== */
+const __mf9=pMyFarming;
+pMyFarming=function(){__mf9();const u=currentUser();if(!u)return;const pc=$('pageContent');if(!pc)return;
+ const groups={};myOrders(u.username).forEach(o=>{groups[o.planId]=(groups[o.planId]||0)+1;});
+ const ids=Object.keys(groups);if(!ids.length)return;
+ let total=0;const rows=ids.map(pid=>{const p=PLANS.find(x=>x.id===pid);if(!p)return'';const h=Math.round(ivMs(p)/3600000),amt=p.daily*groups[pid];total+=amt*24/h;
+  return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.2);font-size:12.5px"><span>${planIcon(p,18,5)} ${p.name} × ${groups[pid]}</span><b>${money(amt)} / ${h}h</b></div>`;}).join('');
+ const box=document.createElement('div');box.className='user-card';box.style.cssText='margin-bottom:12px;padding:12px';
+ box.innerHTML=`<div class="bal-label">Daily Income — روزانہ کمائی</div><div class="bal-value" style="font-size:22px">${money(Math.round(total))}</div><div style="margin-top:6px">${rows}</div>`;
+ const t=pc.querySelector('.page-title');t?t.after(box):pc.prepend(box);
+ const cards=pc.querySelectorAll('.unit-card .uemoji');
+ ids.filter(pid=>PLANS.some(x=>x.id===pid)).forEach((pid,i)=>{const p=PLANS.find(x=>x.id===pid);if(!p||!cards[i])return;const src=planPic(p);
+  if(src){cards[i].style.overflow='hidden';cards[i].innerHTML=`<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:10px">`;}});};
 
 /* ===== نیوز: تصویر دبانے پر بڑی، پوزیشن، اور لنک کارڈ ===== */
 window.newsPic=function(src){sheet(`<img src="${src}" alt="" style="width:100%;max-height:80vh;object-fit:contain;border-radius:12px">`);};
@@ -4209,6 +4733,13 @@ newsCard=function(n,withShare=true){let h=__nc9(n,withShare);
 
 window.nPrevUpd=function(f){const i=$('nI')?.files?.[0],box=$('nPrev'),im=$('nPrevImg');if(!box)return;if(f===true&&i){im.src=URL.createObjectURL(i);box.style.display='block';}im.style.objectPosition='50% '+($('nP')?.value||50)+'%';};
 
+/* ===== ہر آئٹم کے اوپر ایڈمن کا لکھا اسکرپٹ (catov[id].script) ===== */
+const __pi9=pItem;
+pItem=function(){__pi9();const it=liveItem(params.get('i'));if(!it)return;const sc=(catOv()[it.id]||{}).script;if(!sc)return;
+ const t=document.querySelector('#pageContent .page-title');if(!t)return;
+ const d=document.createElement('div');d.className='info-box';d.style.cssText='margin:0 0 12px;white-space:pre-wrap;line-height:1.7;font-size:13.5px';d.textContent=sc;t.after(d);};
+
+window.ocSaveScript=function(iid){const o=LS.get('pfb_catov',{});o[iid]=o[iid]||{};o[iid].script=($('iScript')?.value||'').trim();LS.set('pfb_catov',o);logAdminAction('save_script',iid);toast('✅ Script saved');};
 
 /* ===== یوٹیوب ٹاسک: ایڈمن کی لگائی ویڈیوز (pfb_videos) تھمب نیل کے ساتھ ===== */
 const ytId=u=>{const m=String(u||'').match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([A-Za-z0-9_-]{11})/);return m?m[1]:'';};
@@ -4242,66 +4773,316 @@ window.oc3YtPage=function(){const l=ytList();
  <button class="oc3-btn full" style="margin-top:10px" onclick="ytAdd()">➕ Add Video</button></div>`+
  (l.length?l.map(v=>`<div class="oc3-req"><div style="display:flex;gap:10px;align-items:center"><img src="${ytThumb(v.url)}" alt="" style="width:96px;border-radius:10px"><div style="flex:1"><b style="font-size:13px">${esc(v.t)}</b><br><small>${money(+v.r||0)} · کوڈ: ${esc(v.code)}</small></div><button class="oc3-btn red" style="padding:6px 12px" onclick="ytDel('${v.id}')">✕</button></div></div>`).join(''):'<div class="oc3-empty"><span>▶️</span>کوئی ویڈیو نہیں</div>');};
 
-/* ===== پن سسٹم + لائیو کیٹیگریز (Farming Manager کی بنائی کیٹیگریز بھی) ===== */
-const liveCats=()=>{const c=LS.get('pfb_custom_cats',null);if(Array.isArray(c)&&c.length)return c;return CAT12.map(x=>({id:String(x.id),en:x.en,ur:x.ur,e:x.e,pic:(typeof CAT_IMGS!=='undefined'&&CAT_IMGS[x.id])||'',items:x.items}));};
-const liveItems=()=>{const a=[];liveCats().forEach(c=>(c.items||[]).forEach(it=>a.push(Object.assign({},it,{__c:c}))));return a;};
-const catPicOf=c=>c.pic||(typeof CAT_IMGS!=='undefined'&&CAT_IMGS[c.id])||'';
-const catPins=()=>{const p=pins();if(!p.includes('cat:init'))return liveCats().slice(0,6).map(c=>String(c.id));return p.filter(x=>/^cat:/.test(x)&&x!=='cat:init').map(x=>x.slice(4));};
-const __h6=pHome;
-pHome=function(){__h6();const cg=document.querySelector('.cat-grid');
- if(cg){const lc=liveCats();const list=catPins().map(id=>lc.find(c=>String(c.id)===id)).filter(Boolean);
-  cg.innerHTML=list.map(c=>{const pic=catPicOf(c);return `<div onclick="go('/cat?c=${c.id}')" style="flex:0 0 92px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;text-align:center">${pic?`<img src="${pic}" alt="" loading="lazy" style="width:100%;height:62px;object-fit:cover" onerror="this.style.display='none'">`:`<div style="height:62px;display:flex;align-items:center;justify-content:center;font-size:30px;background:var(--green-light)">${c.e||'🌱'}</div>`}<div style="padding:6px 4px 8px"><b style="font-size:11px;display:block;line-height:1.2">${esc((c.en||'').split(' ')[0])}</b><small style="font-size:9px;color:var(--muted)">${esc((c.ur||'').split(' ')[0])}</small></div></div>`;}).join('')+`<div onclick="go('/cats')" style="flex:0 0 72px;background:var(--green-light);border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)"><span style="font-size:22px">＋</span><b style="font-size:11px;color:var(--green-dark)">See All</b></div>`;}
- const hd=[...document.querySelectorAll('.section-h')].find(h=>/Featured/.test(h.textContent));const pg=hd&&hd.nextElementSibling;
- if(pg){pg.className='';pg.style.cssText='display:flex;gap:8px;overflow-x:auto;padding-bottom:6px';const li=liveItems();const its=pins().filter(x=>!/^cat:/.test(x)).map(id=>li.find(it=>String(it.id)===String(id))).filter(Boolean).slice(0,5);
-  if(its.length)pg.innerHTML=its.map(it=>{const pic=itemPic(it)||it.pic||'';return `<div onclick="go('/item?i=${it.id}&c=${it.__c.id}')" style="flex:0 0 140px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer"><div style="height:96px;background:var(--green-light);display:flex;align-items:center;justify-content:center;font-size:38px;overflow:hidden">${pic?`<img src="${pic}" alt="" style="width:100%;height:100%;object-fit:cover">`:(it.__c.e||'🌱')}</div><div style="padding:8px;font-size:12px;font-weight:700;text-align:center;line-height:1.3">${esc(it.en)}</div></div>`;}).join('')+`<div onclick="go('/cats')" style="flex:0 0 70px;display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--green);cursor:pointer">See All ›</div>`;}};
-const __pc2=pCats;
-pCats=function(){__pc2();const g=document.querySelector('#pageContent div[style*="grid-template-columns"]');if(!g)return;const pin=catPins();
- const idOf=k=>((k.getAttribute('onclick')||'').match(/[?&]c=([^'&"]+)/)||[])[1];
- [...g.children].sort((a,b)=>(pin.includes(idOf(b))?1:0)-(pin.includes(idOf(a))?1:0)).forEach(k=>{if(pin.includes(idOf(k)))k.style.outline='2px solid var(--gold)';g.appendChild(k);});};
 
-/* ===== ہر آئٹم کے اوپر ایڈمن کا لکھا اسکرپٹ (catov[id].script) ===== */
-const __pi9=pItem;
-pItem=function(){__pi9();const iid=params.get('i');const sc=(LS.get('pfb_catov',{})[iid]||{}).script;if(!sc)return;
- const t=document.querySelector('#pageContent .page-title');if(!t)return;
- const d=document.createElement('div');d.className='info-box';d.style.cssText='margin:0 0 12px;white-space:pre-wrap;line-height:1.7;font-size:13.5px';d.textContent=sc;t.after(d);};
+/* =====================================================================
+   PHASE 16 — ریفرل انعام (یونٹس)
+   دوست کی پہلی منظور شدہ خریداری پر ریفرر کو: ① اسی پلان کا 1 یونٹ (ایک بار Collect)
+   ② 1 لازمی انڈا (خودکار)۔ نقد ریفرل رقم اب نہیں ملتی۔ ڈیٹا: pfb_refrw
+   ===================================================================== */
+const RW_HEN=/hen|chick|egg|poultry|broiler|layer|مرغی/i;
+const rwUnit=p=>{
+  const n=String((p&&p.name)||'');
+  if(/hen|chick|egg|poultry|broiler|layer|quail|duck|مرغی|بٹیر|بطخ/i.test(n))return{s:'Egg',pl:'Eggs',e:'🥚'};
+  if(/goat|cow|buffalo|camel|sheep|dairy|milk|گائے|بھینس|بکری|بکرا|اونٹ/i.test(n))return{s:'Milk',pl:'Milk',e:'🥛'};
+  if(/fish|shrimp|prawn|مچھلی/i.test(n))return{s:'Fish',pl:'Fish',e:'🐟'};
+  if(/honey|bee|شہد/i.test(n))return{s:'Honey',pl:'Honey',e:'🍯'};
+  return{s:'Unit',pl:'Units',e:'📦'};
+};
+const rwList=()=>{const v=LS.get('pfb_refrw',[]);return Array.isArray(v)?v:[];};
+const rwEggPlan=()=>PLANS.filter(p=>!p.product&&(+p.daily||0)>0&&RW_HEN.test(String(p.name||''))&&!/chick|chic\b|kid|calf|young|بچہ|بچے|چوزہ/i.test(String(p.name||''))).sort((a,b)=>((b.p1?1:0)-(a.p1?1:0))||(a.daily-b.daily))[0]||null;
 
-/* ===== My Farming: اوپر کل روزانہ آمدنی کا باکس + ہر یونٹ پر آئٹم کی تصویر ===== */
-const __mf9=pMyFarming;
-pMyFarming=function(){__mf9();const u=currentUser();if(!u)return;const pc=$('pageContent');if(!pc)return;
- const groups={};myOrders(u.username).forEach(o=>{groups[o.planId]=(groups[o.planId]||0)+1;});
- const ids=Object.keys(groups);if(!ids.length)return;
- let total=0;const rows=ids.map(pid=>{const p=PLANS.find(x=>x.id===pid);if(!p)return'';const h=Math.round(ivMs(p)/3600000),amt=p.daily*groups[pid];total+=amt*24/h;
-  return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.2);font-size:12.5px"><span>${p.emoji} ${esc(p.name)} × ${groups[pid]}</span><b>${money(amt)} / ${h}h</b></div>`;}).join('');
- const box=document.createElement('div');box.className='user-card';box.style.cssText='margin-bottom:12px;padding:12px';
- box.innerHTML=`<div class="bal-label">Daily Income — روزانہ کمائی</div><div class="bal-value" style="font-size:22px">${money(Math.round(total))}</div><div style="margin-top:6px">${rows}</div>`;
- const t=pc.querySelector('.page-title');t?t.after(box):pc.prepend(box);
- const cards=pc.querySelectorAll('.unit-card .uemoji'),li=liveItems();
- ids.forEach((pid,i)=>{if(!cards[i])return;const it=li.find(x=>pid.startsWith('c'+x.id+'_'));if(!it)return;const pic=itemPic(it)||it.pic||catPicOf(it.__c)||'';
-  if(pic)cards[i].innerHTML=`<img src="${pic}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:10px" onerror="this.remove()">`;});};
+/* پرانا نقد ریفرل انعام (فی پلان Rs) بند — اب انعام یونٹس کی شکل میں ہے */
+p1AfterApprove=function(id){
+  const dep=LS.get('pfb_deposits',[]).find(x=>x.id===id); if(!dep) return;
+  const plan=PLANS.find(p=>p.id===dep.planId)||{};
+  if(plan.product) notify(dep.user,`✅ آپ کا آرڈر کنفرم ہو گیا — ${dep.planName} × ${dep.qty}۔ ڈیلیوری 3–5 دن میں ہوگی۔`);
+};
 
-/* ===== اونر: Pin Manager صفحہ ===== */
-window.pinCat=function(id){id=String(id);let p=pins().slice();if(!p.includes('cat:init')){p.push('cat:init');catPins().forEach(x=>p.push('cat:'+x));}
- const k='cat:'+id;p=p.includes(k)?p.filter(x=>x!==k):p.concat(k);LS.set('pfb_pins',p);oc3Refresh();};
-window.pinItem=function(id){id=String(id);let p=pins().slice();p=p.includes(id)?p.filter(x=>x!==id):p.concat(id);LS.set('pfb_pins',p);oc3Refresh();};
-window.pinOpenCat=function(id){window.__pinOpen=(String(window.__pinOpen)===String(id))?null:id;oc3Refresh();};
-window.oc3PinPage=function(){const cp=catPins(),ip=pins().map(String);
- const btn=(on,fn)=>`<button class="oc3-btn ${on?'':'ghost'}" style="padding:6px 12px;font-size:12px" onclick="${fn}">${on?'📌 پن ہے':'پن کریں'}</button>`;
- return `<div style="font-size:12.5px;color:var(--o-mute);margin:0 2px 10px">جو کیٹیگری پن ہوگی وہ یوزر کے ہوم پر اور کیٹیگریز کے صفحے پر سب سے اوپر آئے گی۔ کیٹیگری دبا کر اس کے آئٹم کھولیں اور فیچرڈ پلانز پن کریں (ہوم پر پہلے 5 پن شدہ نظر آتے ہیں)۔</div>`+
- liveCats().map(c=>{const open=String(window.__pinOpen)===String(c.id);
-  return `<div class="oc3-row" style="flex-direction:column;align-items:stretch;gap:8px"><div style="display:flex;align-items:center;gap:10px"><div class="mid" onclick="pinOpenCat('${c.id}')" style="cursor:pointer;flex:1"><b>${c.e||''} ${esc(c.en)}</b><small>${esc(c.ur||'')} · ${(c.items||[]).length} items ${open?'▲':'▼'}</small></div>${btn(cp.includes(String(c.id)),`pinCat('${c.id}')`)}</div>
-  ${open?(c.items||[]).map(it=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #0001"><div class="mid" style="flex:1"><b style="font-size:13px">${esc(it.en)}</b><small>${esc(it.ur||'')}</small></div>${btn(ip.includes(String(it.id)),`pinItem('${it.id}')`)}</div>`).join(''):''}</div>`;}).join('');};
+/* منظوری کے وقت: دوست کی پہلی خریداری ہو تو ریفرر کو انعام */
+function rwGive(depId){
+  const deps=LS.get('pfb_deposits',[]);
+  const dep=deps.find(x=>x.id===depId); if(!dep) return;
+  const all=rwList();
+  if(all.some(r=>r.depId===depId)) return;
+  const users=LS.get('pfb_users',[]);
+  const buyer=users.find(x=>x.username===dep.user);
+  const ref=buyer&&buyer.referredBy?users.find(x=>x.username===buyer.referredBy):null;
+  if(!ref||ref.username===buyer.username) return;
+  if(deps.some(d=>d.user===dep.user&&d.id!==depId&&d.status==='approved')) return;   /* پہلی خریداری نہیں */
+  if(all.some(r=>r.from===buyer.username)) return;                                     /* اس دوست کا انعام پہلے مل چکا */
+  const plan=PLANS.find(p=>p.id===dep.planId)||null, egg=rwEggPlan();
+  const unitOk=!!(plan&&!plan.product&&(+plan.daily||0)>0);
+  const rw={id:'rw_'+depId, referrer:ref.username, from:buyer.username, fromName:buyer.name||buyer.username,
+    depId, planId:dep.planId, planName:dep.planName||(plan&&plan.name)||'',
+    unitPid:unitOk?plan.id:'', unitVal:unitOk?Math.round(plan.daily):0, collected:false,
+    autoPid:egg?egg.id:'', autoVal:egg?Math.round(egg.daily):0, ts:nowStr(), at:Date.now()};
+  all.unshift(rw); LS.set('pfb_refrw',all);
+  if(rw.autoVal>0){
+    ref.balance=(+ref.balance||0)+rw.autoVal; LS.set('pfb_users',users);
+    logTx(ref.username,'Referral',rw.autoVal,`Referral egg (لازمی) — @${buyer.username}`,'approved');
+  }
+  const parts=[]; if(unitOk) parts.push(`1 ${rwUnit(plan).s} (${rw.planName}) — ریفرل صفحے سے Collect کریں`); if(egg) parts.push('1 🥚 لازمی انڈا (خودکار شامل)');
+  notify(ref.username,`🎁 ریفرل انعام! @${buyer.username} نے پہلا پیکج ${rw.planName} خریدا — آپ کو ${parts.join(' + ')||'انعام'} ملا۔`);
+}
+const __adRw=adminDecide;
+adminDecide=function(store,id,status){
+  const prev=(LS.get(store,[]).find(x=>x.id===id)||{}).status;
+  const r=__adRw(store,id,status);
+  try{ if(r!==false&&store==='pfb_deposits'&&prev==='pending'&&status==='approved') rwGive(id); }
+  catch(e){ console.warn('referral reward',e); }
+  return r;
+};
+
+/* اونر / ایڈمن: ریفرل پیج کے نیچے دیے گئے انعامات کی فہرست */
+if(typeof window.ocRefPage==='function'){
+  const __ocRw=window.ocRefPage;
+  window.ocRefPage=function(base){
+    const h=__ocRw(base), rw=rwList();
+    const unitTxt=r=>r.unitPid?(r.collected?'✅ Collect ہو چکا':'⏳ Collect باقی'):'—';
+    return h+`<div class="oc3-card"><h4>🎁 ریفرل انعامات (دوست کی پہلی خریداری) — ${rw.length}</h4>
+      <div style="font-size:12px;color:var(--o-mute);line-height:1.7;margin-bottom:8px">ہر دوست کی پہلی منظور شدہ خریداری پر ریفرر کو: اسی پلان کا 1 یونٹ (یوزر خود Collect کرے گا) + 1 لازمی انڈا (خودکار)۔ اس کے بعد اسی دوست کی خریداری پر انعام نہیں۔</div>
+      ${rw.length?rw.slice(0,60).map(r=>`<div class="oc3-hist"><div class="hi">🎁</div><div class="hm"><b>@${esc(r.referrer)} ← @${esc(r.from)}</b><small>${esc(r.ts||'')} · ${esc(r.planName||'')} · یونٹ: ${unitTxt(r)}${r.autoPid?' · 🥚 لازمی انڈا ✅':''}</small></div><div class="ha p">${r.unitPid?'+1':''}${r.autoPid?' +🥚':''}</div></div>`).join(''):'<div class="oc3-empty" style="padding:10px">ابھی کوئی ریفرل انعام نہیں</div>'}
+    </div>`;
+  };
+}
+
+/* اونر: ریفرل کارڈ — اب انعام یونٹس کی شکل میں ہے */
+window.pf1RefCard=function(){
+  const egg=rwEggPlan();
+  return `<div class="oc3-card"><h4>🎁 ریفرل انعام (یونٹس)</h4>
+    <div style="font-size:12.5px;color:var(--o-mute);margin-bottom:8px;line-height:1.8">جب ریفر ہونے والے دوست کا <b>پہلا پیکج</b> منظور ہوگا تو ریفرر کو: اسی پلان کا <b>1 یونٹ</b> (یوزر ریفرل صفحے سے ایک بار Collect کرے گا) + <b>1 لازمی انڈا</b> (خودکار، قیمت: ${egg?esc(egg.name)+' — Rs '+egg.daily:'کوئی مرغی/انڈے کا پلان نہیں ملا'})۔ مرغی ہو تو 2 انڈے۔ اس کے بعد اسی دوست کی خریداری پر انعام نہیں۔</div>
+    ${p1Plans().map(p=>{const pl=PLANS.find(x=>x.id===p.id),has=!!(pl&&!pl.product&&(+pl.daily||0)>0),i=rwUnit({name:p.n});
+      const t=has?((i.s==='Egg')?'🥚 2 Eggs':`🎁 1 ${i.s} + 🥚 1 Egg`):'🥚 1 Egg';
+      return `<div class="oc3-hist"><div class="hi">${esc(p.e)}</div><div class="hm"><b>${esc(p.n)}</b><small>پہلی خریداری کا انعام</small></div><div class="ha p">${t}</div></div>`;}).join('')}
+  </div>`;
+};
+
+
+/* =====================================================================
+   PHASE 17 (اونر / ایڈمن)
+   ① پیکج بناتے وقت "سیل پیریڈ" (روزانہ / ہفتے / مہینے / سال) پوچھنا
+   ② ایمرجنسی کوڈ — ایک ایکٹو کوڈ + 🔄 سے نیا کوڈ (Transaction ID کی جگہ)
+   ③ پن مینیجر میں پروڈکٹس پن
+   ===================================================================== */
+const PU17_DAYS={day:1,week:7,month:30,year:365};
+const PU17_EN={day:['Day','Days'],week:['Week','Weeks'],month:['Month','Months'],year:['Year','Years']};
+const per17Days=(n,u)=>Math.max(1,Math.round(+n||1))*(PU17_DAYS[u]||1);
+function per17Parse(txt){
+  const m=/(\d+)?\s*(day|days|daily|week|weeks|weekly|month|months|monthly|year|years|yearly)/i.exec(String(txt||''));
+  if(!m) return {n:1,u:'day'};
+  let u=m[2].toLowerCase().replace(/ly$/,'').replace(/s$/,''); if(u==='dai') u='day';
+  if(!PU17_DAYS[u]) u='day';
+  return {n:Math.max(1,+m[1]||1),u};
+}
+const per17Html=(idn,idu,ids,n,u,sn)=>`<div style="margin:8px 0;padding:8px;border:1px dashed #3fb950;border-radius:10px">
+  <label>📅 Sell Period — یوزر یہ چیز کتنے وقت بعد سیل کر سکتا ہے؟ (یوزر کو چوتھے باکس میں نظر آئے گا)</label>
+  <div style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="number" id="${idn}" min="1" value="${+n||1}" style="width:80px;margin:0!important">
+  <select id="${idu}" style="flex:1;margin:0!important">${Object.keys(PU17_DAYS).map(k=>`<option value="${k}" ${(u||'day')===k?'selected':''}>${PU17_EN[k][1]}${k==='day'?' (روزانہ / Per Day)':''}</option>`).join('')}</select></div>
+  <label>سیل نوٹ (اختیاری) — مثلاً: یہ بکری دو مہینے کے بعد ہی سیل کر سکتے ہو</label>
+  <input id="${ids}" value="${esc(sn||'')}" placeholder="خالی چھوڑیں تو خودکار لکھا آئے گا">
+  <small style="color:#8b949e;display:block;margin-top:4px">Per Day = ہر 24 گھنٹے بعد سیل۔ باقی میں Days خودکار بن جاتے ہیں (2 Months = 60) اور اتنے یونٹ جمع ہونے پر ہی سیل کھلے گا۔</small></div>`;
+
+/* مین پلانز (p1) میں بھی سیل پیریڈ */
+const __pep17=window.pf1EditPlan;
+window.pf1EditPlan=function(id){
+  __pep17(id);
+  const p=PF1_EDIT||{},ra=document.querySelector('.oc3-mb .oc3-ra');
+  if(ra) ra.insertAdjacentHTML('beforebegin',per17Html('pp_pn','pp_pu','pp_sn',p.pn,p.pu,p.sellNote));
+};
+const __psp17=window.pf1SavePlan;
+window.pf1SavePlan=function(){
+  const p=PF1_EDIT;
+  if(p&&$('pp_pn')){
+    const n=Math.max(1,Math.round(+$('pp_pn').value||1)),u=$('pp_pu').value||'day';
+    p.pn=n;p.pu=u;p.sellNote=($('pp_sn').value||'').trim();
+    if(!(n===1&&u==='day')&&$('pp_days')) $('pp_days').value=per17Days(n,u);
+  }
+  return __psp17();
+};
+
+/* ② ایمرجنسی کوڈ */
+const __oep17=window.ocEmgPage;
+window.ocEmgPage=function(){
+  const own=isOwner(),codes=ocCodes(),cur=codes.slice().reverse().find(k=>!k.used);
+  const top=own?`<div class="oc3-card" style="text-align:center"><h4>🔑 Emergency Code</h4>
+    <div style="font-size:32px;font-weight:900;letter-spacing:5px;margin:10px 0">${cur?esc(cur.code):'—'}</div>
+    <div style="display:flex;gap:8px;justify-content:center"><button class="oc3-btn" style="flex:none" onclick="ocCodeCycle()">🔄 نیا کوڈ</button><button class="oc3-btn ghost" style="flex:none" onclick="ocCodeCopy()">📋 Copy</button></div>
+    <div style="font-size:12px;color:var(--o-mute);margin-top:8px;line-height:1.7">یہ کوڈ واٹس ایپ پر یوزر کو دیں۔ یوزر اسے Emergency میں Transaction ID کی جگہ لکھے گا، پھر اپنا یوزر نیم اور سکرین شاٹ بھیجے گا۔ 🔄 دبانے سے نیا کوڈ بن جاتا ہے۔</div></div>`:'';
+  return top+__oep17().replace('کوڈ + Transaction ID + سکرین شاٹ','کوڈ (Transaction ID کی جگہ) + یوزر نیم + سکرین شاٹ').replace('Transaction ID: <b>','کوڈ (Transaction ID کی جگہ): <b>');
+};
+window.ocCodeCycle=function(){ocCodeNew();};
+window.ocCodeCopy=function(){const k=ocCodes().slice().reverse().find(x=>!x.used);if(!k)return toast('پہلے کوڈ بنائیں');
+  try{navigator.clipboard.writeText(k.code);toast('✅ کوڈ کاپی ہو گیا');}catch(e){toast(k.code);}};
+
+/* ③ پن مینیجر: پروڈکٹس */
+window.pinProd=function(pid){let p=pins().slice();const k='prod:'+pid;p=p.includes(k)?p.filter(x=>x!==k):p.concat([k]);LS.set('pfb_pins',p);oc3Refresh();};
+window.__pinProdOpen=window.__pinProdOpen||{};
+window.pinProdOpen=function(id,el){window.__pinProdOpen[id]=el.open;};
+const __opp17=window.oc3PinPage;
+window.oc3PinPage=function(){
+  const base=__opp17(),ip=pins(),cats=liveCats();
+  const btn=pid=>{const on=ip.includes('prod:'+pid);return `<button class="oc3-btn ${on?'':'ghost'}" style="padding:6px 12px;font-size:12px;flex:none" onclick="pinProd('${esc(pid)}')">${on?'📌 پن ہے':'پن کریں'}</button>`;};
+  const row=(pid,nm,sub)=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #0001"><div class="mid" style="flex:1"><b style="font-size:13px">${esc(nm)}</b><small>${esc(sub||'')}</small></div>${btn(pid)}</div>`;
+  let main='';try{main=p1Plans().map(p=>row(p.id,p.n,'Main Plan')).join('');}catch(e){}
+  const det=(id,title,body)=>`<details class="oc3-row" style="display:block" ${window.__pinProdOpen[id]?'open':''} ontoggle="pinProdOpen('${esc(id)}',this)"><summary style="cursor:pointer;font-weight:800">${esc(title)}</summary>${body}</details>`;
+  const prods=det('main','⭐ Main Plans',main||'<small>کوئی پلان نہیں</small>')+
+    cats.map(c=>(c.items||[]).map(it=>det('i'+it.id,(c.e||'')+' '+it.en,(it.variants||[]).map(v=>row('c'+it.id+'_'+v.key,(it.en+' — '+(v.nameEn||'')),v.nameUr||'')).join('')||'<small>کوئی پروڈکٹ نہیں</small>')).join('')).join('');
+  return base+`<div style="font-size:12.5px;color:var(--o-mute);margin:16px 2px 10px;line-height:1.7"><b>📦 پروڈکٹس پن</b> — پن کی ہوئی پروڈکٹ یوزر کے ہوم پر "Products" کے نیچے صرف تصویر کے ساتھ آئے گی۔ کوئی پروڈکٹ پن نہ ہو تو "Products" لکھا ہی نہیں آئے گا۔ (اوپر کیٹیگری پن = ہوم پر "Categories"، آئٹم پن = ہوم پر "Plans")</div>`+prods;
+};
 
 
 
-/* ===== Plans صفحہ: اوپر پن شدہ کیٹیگریز اور فیچرڈ پلانز ===== */
-const __pp9=pPlans;
-pPlans=function(){__pp9();const pc=$('pageContent');if(!pc)return;const lc=liveCats(),li=liveItems();
- const cats=catPins().map(id=>lc.find(c=>String(c.id)===id)).filter(Boolean);
- const its=pins().filter(x=>!/^cat:/.test(x)).map(id=>li.find(it=>String(it.id)===String(id))).filter(Boolean).slice(0,10);
- const ct=cats.map(c=>{const pic=catPicOf(c);return `<div onclick="go('/cat?c=${c.id}')" style="flex:0 0 92px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer;text-align:center">${pic?`<img src="${pic}" alt="" style="width:100%;height:62px;object-fit:cover">`:`<div style="height:62px;display:flex;align-items:center;justify-content:center;font-size:30px;background:var(--green-light)">${c.e||'🌱'}</div>`}<div style="padding:6px 4px 8px"><b style="font-size:11px">${esc((c.en||'').split(' ')[0])}</b></div></div>`;}).join('');
- const it2=its.map(it=>{const pic=itemPic(it)||it.pic||'';return `<div onclick="go('/item?i=${it.id}&c=${it.__c.id}')" style="flex:0 0 120px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer"><div style="height:80px;background:var(--green-light);display:flex;align-items:center;justify-content:center;font-size:34px;overflow:hidden">${pic?`<img src="${pic}" alt="" style="width:100%;height:100%;object-fit:cover">`:(it.__c.e||'🌱')}</div><div style="padding:6px;font-size:11.5px;font-weight:700;text-align:center">${esc(it.en)}</div></div>`;}).join('');
- if(!ct&&!it2)return;
- pc.insertAdjacentHTML('afterbegin',`<div style="margin-bottom:14px">${it2?`<div class="page-title" style="margin-bottom:8px">⭐ Featured Plans</div><div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:6px">${it2}</div>`:''}${ct?`<div class="page-title" style="margin:10px 0 8px">📌 Categories</div><div style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px">${ct}</div>`:''}</div>`);};
+/* ---------- ریفرل انعام: اونر کی سیٹنگز کے مطابق (مقدار ایڈٹ ہو سکتی ہے) ----------
+   ڈیٹا: pfb_brand.z18.refcfg = { on, firstOnly, unitQty, eggQty, per:{planId:{u,e}} }  — SQL میں تبدیلی نہیں */
+function z19RC(){
+  const c=Z18().refcfg||{};
+  return {on:c.on!==false,firstOnly:c.firstOnly!==false,unitQty:c.unitQty==null?1:Math.max(0,+c.unitQty||0),eggQty:c.eggQty==null?1:Math.max(0,+c.eggQty||0),per:c.per||{}};
+}
+const z19N=(r,k)=>{const v=r[k];return v==null?1:Math.max(0,+v||0);};
+rwGive=function(depId){
+  const deps=LS.get('pfb_deposits',[]),dep=deps.find(x=>x.id===depId);if(!dep)return;
+  const C=z19RC();if(!C.on)return;
+  const all=rwList();if(all.some(r=>r.depId===depId))return;
+  const users=LS.get('pfb_users',[]),buyer=users.find(x=>x.username===dep.user);
+  const ref=buyer&&buyer.referredBy?users.find(x=>x.username===buyer.referredBy||x.refCode===buyer.referredBy):null;
+  if(!ref||ref.username===buyer.username)return;
+  if(C.firstOnly){
+    if(deps.some(d=>d.user===dep.user&&d.id!==depId&&d.status==='approved'))return;
+    if(all.some(r=>r.from===buyer.username))return;
+  }
+  const plan=PLANS.find(p=>p.id===dep.planId)||null,egg=rwEggPlan(),ov=C.per[dep.planId]||{};
+  const uN=ov.u!=null&&ov.u!==''?Math.max(0,+ov.u||0):C.unitQty,eN=ov.e!=null&&ov.e!==''?Math.max(0,+ov.e||0):C.eggQty;
+  const unitOk=!!(plan&&!plan.product&&(+plan.daily||0)>0)&&uN>0,eggOk=!!egg&&eN>0;
+  const rw={id:'rw_'+depId,referrer:ref.username,from:buyer.username,fromName:buyer.name||buyer.username,
+    depId,planId:dep.planId,planName:dep.planName||(plan&&plan.name)||'',
+    unitPid:unitOk?plan.id:'',unitVal:unitOk?Math.round(plan.daily):0,unitN:unitOk?uN:0,collected:false,
+    autoPid:eggOk?egg.id:'',autoVal:eggOk?Math.round(egg.daily):0,autoN:eggOk?eN:0,ts:nowStr(),at:Date.now()};
+  all.unshift(rw);LS.set('pfb_refrw',all);
+  if(rw.autoVal>0){
+    ref.balance=(+ref.balance||0)+rw.autoVal*eN;LS.set('pfb_users',users);
+    logTx(ref.username,'Referral',rw.autoVal*eN,`Referral egg (لازمی) × ${eN} — @${buyer.username}`,'approved');
+  }
+  const parts=[];if(unitOk)parts.push(`${uN} ${rwUnit(plan).s} (${rw.planName}) — ریفرل صفحے سے Collect کریں`);if(eggOk)parts.push(`${eN} 🥚 لازمی انڈا (خودکار شامل)`);
+  notify(ref.username,`🎁 ریفرل انعام! @${buyer.username} نے پہلا پیکج ${rw.planName} خریدا — آپ کو ${parts.join(' + ')||'انعام'} ملا۔`);
+};
+rwBal=function(un){
+  const m={};
+  rwList().filter(r=>r.referrer===un).forEach(r=>{
+    if(r.autoPid)m[r.autoPid]=(m[r.autoPid]||0)+z19N(r,'autoN');
+    if(r.unitPid&&r.collected)m[r.unitPid]=(m[r.unitPid]||0)+z19N(r,'unitN');
+  });
+  return Object.keys(m).map(pid=>{const p=PLANS.find(x=>x.id===pid);if(!p)return null;
+    return{pid,p,got:m[pid],n:Math.max(0,m[pid]-rwSold(un,pid))};}).filter(x=>x&&x.got>0);
+};
+rfCollect=function(id){
+  const u=currentUser();if(!u)return;
+  const all=rwList();let n=0,val=0;
+  all.forEach(r=>{if(r.referrer===u.username&&r.unitPid&&!r.collected&&(id==='all'||r.id===id)){r.collected=true;r.collectedAt=Date.now();n++;val+=(+r.unitVal||0)*z19N(r,'unitN');}});
+  if(!n)return toast('Collect کے لیے کوئی انعام نہیں');
+  LS.set('pfb_refrw',all);
+  u.balance=(+u.balance||0)+val;saveUser(u);
+  logTx(u.username,'Referral',val,`Referral reward collected × ${n}`,'approved');
+  toast(`✅ ${n} ریفرل انعام Collect ہو گیا`);render();
+};
+
+/* =====================================================================
+   PHASE 19 (اونر / ایڈمن) — My Farm بینر، واٹس ایپ پاپ اپ کی اردو لائن، ریفرل: سیٹنگز + تفصیل + ایڈٹ
+   ===================================================================== */
+(function(){
+const st=document.createElement('style');st.id='z19ocss';st.textContent=`
+.z19inp{margin:0 0 8px!important;width:100%}
+.z19row{display:grid;grid-template-columns:1fr 70px 70px;gap:6px;align-items:center;padding:5px 0;border-top:1px dashed #0002;font-size:12px}
+.z19row input{margin:0!important;padding:6px!important;text-align:center}
+.z19sc{max-height:260px;overflow-y:auto;margin-top:6px}
+.z19kv{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid #0001;font-size:12.5px}
+.z19bd{display:inline-block;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:800;background:#eaf9b8;color:#0f5a1f}.z19bd.w{background:#fff3c4;color:#8a5a00}
+`;document.head.appendChild(st);})();
+
+const __oz19=window.ocZ18Page;
+window.ocZ18Page=function(){
+  let h=__oz19();const z=Z18(),pp=z.pop||{};
+  const i=h.indexOf('<div class="oc3-card"><h4>🚜 My Farm');if(i>-1)h=h.slice(0,i);
+  h=h.replace('<label style="font-size:12px">تحریر</label>',
+    `<label style="font-size:12px">اردو لائن (عنوان کے نیچے)</label><input id="z_pu" class="z19inp" value="${esc(pp.ur||'')}" placeholder="ہمارا واٹس ایپ گروپ اور چینل لازمی جوائن کریں۔">
+     <label style="font-size:12px">رومن اردو / انگلش تحریر</label>`);
+  h=h.replace('placeholder="Join Our Family"','placeholder="Join Our WhatsApp Family"');
+  const bn=z.farmBanner||'';
+  return h+`<div class="oc3-card"><h4>🚜 My Farm بینر (پوری چوڑائی)</h4>
+    <div style="font-size:12px;color:var(--o-mute);line-height:1.8;margin-bottom:8px">یہاں لگائی گئی پکچر یوزر کے My Farm کے اوپر والے پورے کارڈ پر پھیل جائے گی۔ اس کے اوپر تحریر <b>"Your Farm is Growing"</b> مستقل لکھی رہے گی۔ پکچر لینڈ اسکیپ (چوڑی) ہو تو بہتر دکھے گی۔</div>
+    <input type="file" accept="image/*" class="z19inp" onchange="z19FarmBanner(this)">
+    ${bn?`<div style="position:relative;border-radius:14px;overflow:hidden;height:150px"><img src="${bn}" style="width:100%;height:100%;object-fit:cover"><div style="position:absolute;left:0;right:0;bottom:0;padding:8px 12px;color:#fff;font-weight:900;font-size:18px;background:linear-gradient(transparent,#000a)">Your Farm is Growing</div></div>
+    <button class="oc3-btn red" style="margin-top:8px" onclick="z19FarmBannerDel()">🗑 بینر ہٹائیں</button>`:'<small>ابھی کوئی بینر نہیں — (خالی ہو تو ہرا پس منظر + 🚜 دکھے گا)</small>'}</div>`;
+};
+window.z19FarmBanner=inp=>{const f=inp.files[0];if(!f)return;resizeImage(f,1100,d=>{zSave18(z=>{z.farmBanner=d;});toast('✅ بینر لگ گیا');oc3Refresh();});};
+window.z19FarmBannerDel=()=>{zSave18(z=>{delete z.farmBanner;});oc3Refresh();};
+window.z18Pops=()=>{zSave18(z=>{z.pop=Object.assign(z.pop||{},{on:$('z_pon').checked,min:Math.max(0,Math.round(+$('z_pm').value||0)),title:$('z_pt').value.trim(),text:$('z_px').value.trim(),ur:(($('z_pu')||{}).value||'').trim()});});toast('✅ محفوظ');};
+
+/* ---------- ریفرل پیج: سیٹنگز ---------- */
+window.z19RefSettings=function(){
+  const C=z19RC(),list=PLANS.filter(p=>+p.price>0);window.__z19plans=list;
+  const inp='class="z19inp"';
+  return `<div class="oc3-card"><h4>⚙️ ریفرل سیٹنگز — کیا اور کتنا دینا ہے</h4>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="z19on" ${C.on?'checked':''} style="margin:0!important;width:auto"> ریفرل انعام چالو</label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-top:6px"><input type="checkbox" id="z19fo" ${C.firstOnly?'checked':''} style="margin:0!important;width:auto"> صرف دوست کی پہلی خریداری پر</label>
+    <label style="font-size:12px;display:block;margin-top:8px">اسی پلان کے یونٹس (ڈیفالٹ تعداد)</label><input id="z19uq" type="number" min="0" ${inp} value="${C.unitQty}">
+    <label style="font-size:12px">لازمی انڈے (ڈیفالٹ تعداد)</label><input id="z19eq" type="number" min="0" ${inp} value="${C.eggQty}">
+    <details><summary style="cursor:pointer;font-size:13px;font-weight:800;margin:4px 0">📋 ہر پلان کا الگ انعام (خالی = ڈیفالٹ)</summary>
+      <div class="z19sc"><div class="z19row" style="font-weight:800;border-top:0"><span>پلان</span><span>یونٹس</span><span>انڈے</span></div>
+      ${list.map((p,i)=>{const o=C.per[p.id]||{};return `<div class="z19row"><span>${esc(p.name)}</span><input id="z19pu${i}" type="number" min="0" value="${o.u==null?'':o.u}" placeholder="${C.unitQty}"><input id="z19pe${i}" type="number" min="0" value="${o.e==null?'':o.e}" placeholder="${C.eggQty}"></div>`;}).join('')}</div></details>
+    <button class="oc3-btn" style="margin-top:8px" onclick="z19RefSave()">💾 محفوظ</button></div>`;
+};
+window.z19RefSave=function(){
+  const per={};
+  (window.__z19plans||[]).forEach((p,i)=>{const a=$('z19pu'+i),b=$('z19pe'+i);if(!a||!b)return;const u=a.value.trim(),e=b.value.trim();if(u!==''||e!=='')per[p.id]={u:u===''?null:+u,e:e===''?null:+e};});
+  zSave18(z=>{z.refcfg={on:$('z19on').checked,firstOnly:$('z19fo').checked,unitQty:Math.max(0,+$('z19uq').value||0),eggQty:Math.max(0,+$('z19eq').value||0),per};});
+  logAdminAction('referral_cfg','saved');toast('✅ ریفرل سیٹنگ محفوظ');oc3Refresh();
+};
+
+/* ---------- ریفرل پیج: ہر ریفرل کی تفصیل + ایڈٹ ---------- */
+window.z19RefDetails=function(){
+  const users=LS.get('pfb_users',[]),deps=LS.get('pfb_deposits',[]),rw=rwList();
+  const kids=users.filter(k=>k.referredBy).slice().reverse();
+  const by=un=>users.find(x=>x.username===un||x.refCode===un);
+  const body=k=>{
+    const ds=deps.filter(d=>d.user===k.username).slice().reverse(),ok=ds.filter(d=>d.status==='approved'),spent=ok.reduce((s,d)=>s+(+d.total||0),0);
+    const r=rw.find(x=>x.from===k.username),ref=by(k.referredBy);
+    return `<div class="z19kv"><span>ریفر کرنے والا</span><b>${ref?esc(ref.name||ref.username)+' (@'+esc(ref.username)+')':esc(k.referredBy)}</b></div>
+      <div class="z19kv"><span>شامل ہوا</span><b>${esc(k.joined||'—')}</b></div>
+      <div class="z19kv"><span>منظور شدہ خریداری</span><b>${ok.length} · ${money(spent)}</b></div>
+      <div style="font-size:12px;font-weight:800;margin:8px 0 2px">🛒 اس نے کیا خریدا</div>
+      ${ds.length?ds.map(d=>`<div class="z19kv"><span>${esc(d.planName||'')} × ${+d.qty||1}<br><small>${esc(d.ts||'')}</small></span><span style="text-align:left"><b>${money(d.total||0)}</b><br><span class="z19bd ${d.status==='approved'?'':'w'}">${esc(d.status)}</span></span></div>`).join(''):'<div class="oc3-empty" style="padding:6px">ابھی کوئی خریداری نہیں</div>'}
+      <div style="font-size:12px;font-weight:800;margin:8px 0 2px">🎁 ریفرر کو انعام</div>
+      ${r?`<div class="z19kv"><span>${esc(r.planName||'')}<br><small>${esc(r.ts||'')}</small></span><b>${r.unitPid?z19N(r,'unitN')+' یونٹ ('+(r.collected?'Collect ہو چکا':'Collect باقی')+')':'—'}${r.autoPid?' + 🥚 '+z19N(r,'autoN'):''}</b></div>
+        ${(r.unitPid&&!r.collected)?`<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><label style="font-size:12px;flex:none">یونٹس تبدیل:</label><input id="z19ru_${esc(r.id)}" type="number" min="0" value="${z19N(r,'unitN')}" style="margin:0!important;width:80px"><button class="oc3-btn" style="flex:none" onclick="z19RwSave('${esc(r.id)}')">💾</button></div>`:''}`
+        :'<div class="oc3-empty" style="padding:6px">ابھی انعام نہیں ملا</div>'}
+      <div style="font-size:12px;font-weight:800;margin:10px 0 2px">✏️ ایڈٹ — ریفرر تبدیل / ہٹائیں</div>
+      <input id="z19rf_${esc(k.username)}" class="z19inp" value="${esc((ref&&ref.username)||k.referredBy)}" placeholder="ریفرر کا یوزرنیم">
+      <div style="display:flex;gap:8px"><button class="oc3-btn" onclick="z19RefSet('${esc(k.username)}',1)">💾 ریفرر تبدیل</button><button class="oc3-btn red" onclick="z19RefSet('${esc(k.username)}',0)">✕ ریفرل ہٹائیں</button></div>`;
+  };
+  return `<div class="oc3-card"><h4>👥 ریفرل کی تفصیل (نیا اوپر) — ${kids.length}</h4>
+    ${kids.length?kids.slice(0,100).map(k=>{
+      const ok=deps.some(d=>d.user===k.username&&d.status==='approved'),ref=by(k.referredBy);
+      return `<details class="oc3-req"><summary style="cursor:pointer;display:flex;justify-content:space-between;gap:8px;font-size:13px"><span><b>${esc(k.name||k.username)}</b><br><small>@${esc(k.username)} ← ${ref?'@'+esc(ref.username):esc(k.referredBy)}</small></span><span class="z19bd ${ok?'':'w'}" style="align-self:center">${ok?'خریداری کر چکا':'نیا'}</span></summary>${body(k)}</details>`;}).join(''):'<div class="oc3-empty" style="padding:10px">ابھی کوئی ریفرل نہیں</div>'}
+  </div>`;
+};
+window.z19RefSet=function(un,save){
+  const users=LS.get('pfb_users',[]),k=users.find(x=>x.username===un);if(!k)return;
+  if(save){
+    const v=(($('z19rf_'+un)||{}).value||'').trim().replace(/^@/,'');
+    const r=users.find(x=>x.username===v||String(x.refCode||'').toUpperCase()===v.toUpperCase());
+    if(!r||r.username===un)return toast('ایسا یوزر نہیں ملا');
+    k.referredBy=r.username;logAdminAction('referral_edit',un+' ← '+r.username);
+  }else{delete k.referredBy;logAdminAction('referral_remove',un);}
+  LS.set('pfb_users',users);toast('✅ محفوظ');oc3Refresh();
+};
+window.z19RwSave=function(id){
+  const all=rwList(),r=all.find(x=>x.id===id);if(!r)return;
+  r.unitN=Math.max(0,Math.round(+(($('z19ru_'+id)||{}).value)||0));
+  LS.set('pfb_refrw',all);logAdminAction('referral_reward_edit',id);toast('✅ محفوظ');oc3Refresh();
+};
+const __orf19=window.ocRefPage;
+window.ocRefPage=function(base){return z19RefSettings()+z19RefDetails()+__orf19(base);};
+window.pf1RefCard=function(){return '';}; /* پرانا مقررہ-اصول کارڈ ہٹایا — اب اوپر ایڈیٹ ہونے والی سیٹنگز ہیں */
 
 render();
 
